@@ -324,7 +324,7 @@ object UpdateChecker {
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
             val name = asset.optString("name")
-            if (name.startsWith("XPatch-manager-") && name.endsWith(".apk")) {
+            if (name.startsWith("XPatch-") && name.endsWith(".apk")) {
                 apkName = name
                 apkUrl = asset.optString("browser_download_url")
                 apkSize = asset.optLong("size")

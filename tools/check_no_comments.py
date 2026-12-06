@@ -17,7 +17,7 @@ SLASH_EXTS = {".kt", ".kts", ".java", ".smali", ".rs"}
 XML_EXTS = {".xml"}
 
 SKIP_DIRS = {
-    ".git", "build", "build-alt", "build-app", "build-XPatchManager", "build-stub",
+    ".git", "build", "build-alt", "build-app", "build-XPatch", "build-stub",
     ".gradle", ".kotlin", "work", "out", "node_modules", "__pycache__", "target",
     "third_party",
 }

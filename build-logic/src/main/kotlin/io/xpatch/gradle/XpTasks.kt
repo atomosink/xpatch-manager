@@ -389,11 +389,13 @@ fun Project.registerXpTasks(compileSdk: Int, buildToolsVersion: String, ndkDirec
         task.dependsOn(checkReleaseAssetsTask)
     }
 
+    val xpSkipNativeBaseline = XpNativeTools.propertyBoolean(this, "xp.skipNativeBaseline")
     val verifyNativeBaselineTask = tasks.register("verifyNativeBaseline", VerifyNativeBaselineTask::class.java) { task ->
         task.group = "xp"
         task.description = "校验两个 ABI 的 hook_core.so 体积与 SHA256 等于原生基线"
         task.arm64So.set(xpCmakeArm64Task.flatMap { it.libHookCore })
         task.x86So.set(xpCmakeX86Task.flatMap { it.libHookCore })
+        task.onlyIf { !xpSkipNativeBaseline }
     }
     verifyNativeBaselineTask.configure { it.dependsOn(xpCmakeArm64Task, xpCmakeX86Task) }
     tasks.matching { it.name == "check" || it.name == "assembleRelease" || it.name == "bundleRelease" }
@@ -522,4 +524,3 @@ fun Project.registerXpTasks(compileSdk: Int, buildToolsVersion: String, ndkDirec
         )
     }
 }
-

@@ -12,12 +12,15 @@ android {
     buildToolsVersion = "37.0.0"
     ndkVersion = "30.0.16248370"
 
+    val appVersionCode = rootProject.extra["appVersionCode"] as Int
+    val appVersionName = rootProject.extra["appVersionName"] as String
+
     defaultConfig {
         applicationId = "io.xpatch"
         minSdk = 29
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.1.8-beta.3"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     signingConfigs {

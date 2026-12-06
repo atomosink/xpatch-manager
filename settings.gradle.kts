@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "XPatchManager"
+rootProject.name = "XPatch"
 include(":app")

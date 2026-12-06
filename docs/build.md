@@ -1,6 +1,6 @@
 # 构建
 
-沙箱 / CI 环境的额外说明见 [`build-notes.md`](build-notes.md)。
+沙箱 / CI 环境的额外说明见 [`build-notes.md`](build-notes.md)。发版流程见 [`release.md`](release.md)。
 
 ## 依赖
 
