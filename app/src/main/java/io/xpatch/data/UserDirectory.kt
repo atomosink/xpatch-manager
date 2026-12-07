@@ -3,7 +3,6 @@ package io.xpatch.data
 import android.content.Context
 import android.os.Process
 import android.os.UserManager
-import io.xpatch.patch.ShizukuBridge
 
 data class XpUser(
     val id: Int,
@@ -36,8 +35,8 @@ object UserDirectory {
 
     fun cached(): List<XpUser> = synchronized(lock) { cache } ?: listOf(currentUser())
 
-    fun refresh(context: Context): List<XpUser> {
-        val listed = readShellUsers().ifEmpty { readContextUsers(context) }
+    fun refresh(context: Context, services: ManagerServices = ManagerServices.of(context)): List<XpUser> {
+        val listed = readShellUsers(services.commands).ifEmpty { readContextUsers(context) }
         val resolved = listed.ifEmpty { listOf(currentUser()) }
         synchronized(lock) { cache = resolved }
         return resolved
@@ -52,16 +51,18 @@ object UserDirectory {
         return XpUser(id, "")
     }
 
-    fun reachableShell(): Boolean = ShizukuBridge.isAvailable() && ShizukuBridge.hasPermission()
+    fun reachableShell(services: ManagerServices): Boolean =
+        services.registry.state.value.granted
 
-    fun channelLabel(): String = when {
-        ShizukuBridge.isAvailable() && ShizukuBridge.hasPermission() -> "当前使用 Shizuku"
-        ShizukuBridge.isAvailable() -> "Shizuku 可用但未授权"
-        else -> "未启用提权通道，只能管理当前用户"
-    }
+    fun channelLabel(state: ShellState): String =
+        when {
+            state.granted -> "当前使用提权通道"
+            state.available -> "提权通道可用但未授权"
+            else -> "未启用提权通道，只能管理当前用户"
+        }
 
-    private fun readShellUsers(): List<XpUser> {
-        val raw = ShizukuBridge.exec("cmd user list")
+    private fun readShellUsers(commands: ShellCommands): List<XpUser> {
+        val raw = commands.exec("cmd user list")
         if (raw.isNullOrBlank()) return emptyList()
         return parse(raw)
     }

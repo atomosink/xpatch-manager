@@ -2,7 +2,6 @@ package io.xpatch.data
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
-import io.xpatch.patch.ShizukuBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -17,7 +16,7 @@ enum class CrashSource {
 class HostCrashImporter(
     private val context: Context,
     private val userId: Int = UserDirectory.currentUserId(),
-    private val pfdReader: ((String) -> ParcelFileDescriptor?)? = { path -> ShizukuBridge.openRead(path) },
+    private val pfdReader: ((String) -> ParcelFileDescriptor?)? = null,
 ) {
 
     fun interface ShellReader {

@@ -21,7 +21,7 @@ object ExitInfoCollector {
         runCatching {
             val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? android.app.AppOpsManager
                 ?: return false
-            val mode = appOps.unsafeCheckOpNoThrow(
+            val mode = appOps.checkOpNoThrow(
                 android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
                 Process.myUid(),
                 context.packageName,

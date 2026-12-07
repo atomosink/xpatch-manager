@@ -29,6 +29,7 @@ object InstallHelper {
             context.packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
         }.getOrNull() ?: return null
 
+        @Suppress("DEPRECATION")
         val installedSignatures = installed.signatures ?: return null
         if (installedSignatures.isEmpty()) return null
 

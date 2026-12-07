@@ -1580,6 +1580,7 @@ class ApkPatcher(private val context: Context) {
         return json.toString().replace("\\/", "/")
     }
 
+    @Suppress("DEPRECATION")
     private fun signaturesJson(info: PackageInfo?): String {
         val array = JSONArray()
         val signs = info?.signatures ?: return array.toString()
@@ -1628,6 +1629,7 @@ class ApkPatcher(private val context: Context) {
         return if (value > 0) value else 3
     }
 
+    @Suppress("DEPRECATION")
     private fun legacySignatures(apk: File): Array<Signature>? =
         runCatching { packageInfoOf(apk)?.signatures }.getOrNull()
 

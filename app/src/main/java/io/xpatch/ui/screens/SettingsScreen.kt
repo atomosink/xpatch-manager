@@ -1,5 +1,6 @@
 package io.xpatch.ui.screens
 
+import io.xpatch.data.ManagerServices
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
@@ -59,7 +60,6 @@ import io.xpatch.data.XpUser
 import io.xpatch.model.ModuleInfo
 import io.xpatch.patch.InstallHelper
 import io.xpatch.patch.PatchLog
-import io.xpatch.patch.ShizukuBridge
 import io.xpatch.ui.components.DialogAction
 import io.xpatch.ui.components.RowDivider
 import io.xpatch.ui.components.SettingGroup
@@ -88,10 +88,10 @@ internal fun SettingsScreen(
     defaultSignatureName: String,
     exportLabel: String,
     exportLost: Boolean,
-    shizukuReady: Boolean,
-    shizukuAvailable: Boolean,
-    onRequestShizuku: () -> Unit,
-    onRecheckShizuku: () -> Unit,
+    shellReady: Boolean,
+    shellAvailable: Boolean,
+    onRequestShell: () -> Unit,
+    onRecheckShell: () -> Unit,
     onOpenSignatures: () -> Unit,
     onThemeChange: (Int) -> Unit,
     onUiStyleChange: (UiStyle) -> Unit,
@@ -286,11 +286,11 @@ internal fun SettingsScreen(
             }
             item {
                 SettingGroup("权限") {
-                    ShizukuSettingsRows(
-                        ready = shizukuReady,
-                        available = shizukuAvailable,
-                        onRequest = onRequestShizuku,
-                        onRecheck = onRecheckShizuku,
+                    ShellSettingsRows(
+                        ready = shellReady,
+                        available = shellAvailable,
+                        onRequest = onRequestShell,
+                        onRecheck = onRecheckShell,
                     )
                     SettingItem(
                         title = "权限管理",
@@ -671,7 +671,7 @@ private fun HistoryLimitDialog(
         title = "记录上限",
         actions = listOf(
             DialogAction("取消", onClick = onDismiss),
-            DialogAction("确定") { onConfirm(if (valid) parsed!! else 50) },
+            DialogAction("确定") { onConfirm(parsed.takeIf { valid } ?: 50) },
         ),
     ) {
         Text("超出上限时会自动清理最早的打包记录", style = MaterialTheme.typography.bodySmall)
@@ -807,10 +807,11 @@ private fun BackupScopeDialog(
 private fun PermissionCenterDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val items = remember {
+        val channel = ManagerServices.of(context).registry.refresh()
         PermissionCenter.required(
             context,
-            shizukuAvailable = ShizukuBridge.isAvailable(),
-            shizukuGranted = ShizukuBridge.hasPermission(),
+            shellAvailable = channel.available,
+            shellGranted = channel.granted,
         )
     }
     XPatchDialog(
@@ -848,7 +849,7 @@ private fun PermissionCenterDialog(onDismiss: () -> Unit) {
                         Text(
                             when (item.kind) {
                                 PermissionCenter.Kind.RUNTIME -> "申请"
-                                PermissionCenter.Kind.SHIZUKU -> "去授权"
+                                PermissionCenter.Kind.PRIVILEGED -> "去授权"
                                 else -> "去设置"
                             },
                         )
@@ -873,10 +874,13 @@ private fun openPermission(context: Context, item: PermissionCenter.Item) {
     when (item.kind) {
         PermissionCenter.Kind.RUNTIME -> PermissionCenter.openAppDetails(context)
 
-        PermissionCenter.Kind.SHIZUKU -> if (ShizukuBridge.isAvailable()) {
-            ShizukuBridge.requestPermission { }
-        } else {
-            Toast.makeText(context, "未检测到 Shizuku", Toast.LENGTH_SHORT).show()
+        PermissionCenter.Kind.PRIVILEGED -> {
+            val registry = ManagerServices.of(context).registry
+            if (registry.state.value.available) {
+                registry.requestPermission { }
+            } else {
+                Toast.makeText(context, "未检测到提权通道", Toast.LENGTH_SHORT).show()
+            }
         }
 
         else -> when (item.id) {

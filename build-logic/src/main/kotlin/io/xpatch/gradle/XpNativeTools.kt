@@ -1,4 +1,4 @@
-﻿package io.xpatch.gradle
+package io.xpatch.gradle
 
 import java.io.File
 import org.gradle.api.Project
@@ -6,7 +6,22 @@ import org.gradle.api.Project
 object XpNativeTools {
 
     const val DEFAULT_CMAKE_VERSION = "3.30.3"
-    const val SHARED_DEV_ROOT = "D:/dev"
+
+    fun sharedDevRoot(project: Project): File? {
+        property(project, "xp.devRoot")?.let { configured ->
+            val dir = File(configured)
+            if (dir.isDirectory) return dir
+        }
+        XpStubDex.localProperty(project.rootProject.file("local.properties"), "xp.devRoot")?.let { configured ->
+            val dir = File(configured)
+            if (dir.isDirectory) return dir
+        }
+        System.getenv("XPATCH_DEV_ROOT")?.takeIf { it.isNotBlank() }?.let {
+            val dir = File(it)
+            if (dir.isDirectory) return dir
+        }
+        return null
+    }
 
     fun isWindows(): Boolean =
         System.getProperty("os.name").orEmpty().lowercase().contains("windows")
@@ -65,8 +80,11 @@ object XpNativeTools {
             val file = File(it)
             return if (file.isFile) file else null
         }
-        val sharedCargo = File(SHARED_DEV_ROOT, "rust/cargo/bin/$name")
-        if (sharedCargo.isFile) return sharedCargo
+        val sharedDevRoot = sharedDevRoot(project)
+        if (sharedDevRoot != null) {
+            val sharedCargo = File(sharedDevRoot, "rust/cargo/bin/$name")
+            if (sharedCargo.isFile) return sharedCargo
+        }
         System.getenv("PATH").orEmpty()
             .split(File.pathSeparatorChar)
             .asSequence()
@@ -85,7 +103,9 @@ object XpNativeTools {
     fun resolveCargoHome(project: Project, cargo: File?): File? {
         property(project, "xp.cargoHome")?.let { if (File(it).isDirectory) return File(it) }
         System.getenv("CARGO_HOME")?.takeIf { it.isNotBlank() }?.let { if (File(it).isDirectory) return File(it) }
-        File(SHARED_DEV_ROOT, "rust/cargo").takeIf { File(it, "registry").isDirectory }?.let { return it }
+        sharedDevRoot(project)?.let { root ->
+            File(root, "rust/cargo").takeIf { File(it, "registry").isDirectory }?.let { return it }
+        }
         cargo?.parentFile?.parentFile?.takeIf { File(it, "registry").isDirectory }?.let { return it }
         return File(System.getProperty("user.home"), ".cargo").takeIf { it.isDirectory }
     }
@@ -93,7 +113,9 @@ object XpNativeTools {
     fun resolveRustupHome(project: Project, cargoHome: File?): File? {
         property(project, "xp.rustupHome")?.let { if (File(it).isDirectory) return File(it) }
         System.getenv("RUSTUP_HOME")?.takeIf { it.isNotBlank() }?.let { if (File(it).isDirectory) return File(it) }
-        File(SHARED_DEV_ROOT, "rust/rustup").takeIf { File(it, "toolchains").isDirectory }?.let { return it }
+        sharedDevRoot(project)?.let { root ->
+            File(root, "rust/rustup").takeIf { File(it, "toolchains").isDirectory }?.let { return it }
+        }
         cargoHome?.parentFile?.let { File(it, "rustup") }?.takeIf { File(it, "toolchains").isDirectory }?.let { return it }
         return File(System.getProperty("user.home"), ".rustup").takeIf { it.isDirectory }
     }

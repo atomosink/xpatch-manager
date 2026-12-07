@@ -2,7 +2,6 @@ package io.xpatch.data
 
 import android.content.Context
 import io.xpatch.notify.AppNotifications
-import io.xpatch.patch.ShizukuBridge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -124,7 +123,9 @@ object RestartCenter {
     }
 
     private fun restartInternal(context: Context, packageName: String, userId: Int): Boolean {
-        val ok = runCatching { ShizukuBridge.restart(context, packageName, userId) }.getOrDefault(false)
+        val ok = runCatching {
+            ManagerServices.of(context).commands.restart(packageName, userId)
+        }.getOrDefault(false)
         if (ok) {
             _pending.value = _pending.value.filterNot {
                 it.packageName == packageName && it.userId == userId
@@ -136,14 +137,18 @@ object RestartCenter {
                 _bannerHidden.value = false
             }
             persist()
-        } else {
         }
         return ok
     }
 
     private fun toastFailure(context: Context) {
         runCatching {
-            android.widget.Toast.makeText(context, "重启失败：请先授权 Shizuku", android.widget.Toast.LENGTH_SHORT).show()
+            val reason = if (ManagerServices.of(context).registry.refresh().granted) {
+                "重启失败：提权通道无响应"
+            } else {
+                "重启失败：请先授权 Shizuku"
+            }
+            android.widget.Toast.makeText(context, reason, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

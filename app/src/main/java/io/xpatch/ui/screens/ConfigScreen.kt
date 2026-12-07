@@ -43,7 +43,6 @@ import io.xpatch.data.SignatureStore
 import io.xpatch.data.XpUser
 import io.xpatch.patch.BypassTier
 import io.xpatch.patch.PatchOptions
-import io.xpatch.patch.ShizukuInstaller
 import io.xpatch.ui.components.AppIcon
 import io.xpatch.ui.components.DialogAction
 import io.xpatch.ui.components.SettingGroup
@@ -399,11 +398,10 @@ internal fun ConfigScreen(
                             subtitle = "签名不一致时保留数据卸载再安装，需要 Shizuku；开启后固定使用 XPatch 签名",
                             checked = forceOverwrite,
                             onChange = { on ->
-                                if (on && !ShizukuInstaller.forceOverwriteReady()) {
-                                    forceOverwriteError =
-                                        ShizukuInstaller.forceOverwriteBlockReason().ifBlank {
-                                            "当前环境不支持强行覆盖安装"
-                                        }
+                                if (on && !forceOverwriteReady) {
+                                    forceOverwriteError = forceOverwriteBlockReason.ifBlank {
+                                        "当前环境不支持强行覆盖安装"
+                                    }
                                 } else {
                                     forceOverwrite = on
                                     onForceOverwriteChange(on)

@@ -24,7 +24,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +46,6 @@ import io.xpatch.model.AppInfo
 import io.xpatch.model.ModuleInfo
 import io.xpatch.data.UserDirectory
 import io.xpatch.data.XpUser
-import io.xpatch.patch.ShizukuBridge
 import io.xpatch.ui.components.AppIcon
 import io.xpatch.ui.components.EmptyState
 import io.xpatch.ui.components.EntryRow
@@ -202,6 +201,7 @@ internal fun AppScopeScreen(
     viewUser: Int = 0,
     onViewUserChange: (Int) -> Unit = {},
     scopeReady: Boolean = true,
+    dexoptBlockReason: String? = null,
 ) {
     val miuix = LocalMiuix.current
     val background = if (miuix) MiuixTheme.colorScheme.background else MaterialTheme.colorScheme.background
@@ -251,7 +251,7 @@ internal fun AppScopeScreen(
         ActionRunState.Done -> "已停止"
         ActionRunState.Idle -> null
     }
-    val dexoptBlocked = ShizukuBridge.dexoptBlockReason(viewUser)
+    val dexoptBlocked = dexoptBlockReason
     val dexoptSubtitle = when {
         dexoptBlocked != null -> dexoptBlocked
         dexoptState == ActionRunState.Running -> "正在优化…"
@@ -400,7 +400,7 @@ internal fun AppScopeScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    Icons.Rounded.Sort,
+                                    Icons.AutoMirrored.Rounded.Sort,
                                     contentDescription = "排序",
                                     modifier = Modifier.size(19.dp),
                                     tint = primary,

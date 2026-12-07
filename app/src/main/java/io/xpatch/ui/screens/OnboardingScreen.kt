@@ -1,5 +1,6 @@
 package io.xpatch.ui.screens
 
+import io.xpatch.data.ManagerServices
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.xpatch.data.PermissionCenter
-import io.xpatch.patch.ShizukuBridge
 import io.xpatch.ui.theme.LocalMiuix
 import io.xpatch.ui.theme.xpShape
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
@@ -56,7 +56,7 @@ internal fun OnboardingScreen(
     var step by remember { mutableIntStateOf(0) }
     var deniedRuntime by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refreshTick++
@@ -65,10 +65,11 @@ internal fun OnboardingScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val items = remember(refreshTick) {
+        val channel = ManagerServices.of(context).registry.refresh()
         PermissionCenter.required(
             context,
-            shizukuAvailable = ShizukuBridge.isAvailable(),
-            shizukuGranted = ShizukuBridge.hasPermission(),
+            shellAvailable = channel.available,
+            shellGranted = channel.granted,
         )
     }
     val runtimeLauncher = rememberLauncherForActivityResult(
@@ -83,10 +84,13 @@ internal fun OnboardingScreen(
             PermissionCenter.Kind.RUNTIME ->
                 runtimeLauncher.launch(PermissionCenter.storageRuntimePermissions())
 
-            PermissionCenter.Kind.SHIZUKU -> if (ShizukuBridge.isAvailable()) {
-                ShizukuBridge.requestPermission { refreshTick++ }
-            } else {
-                Toast.makeText(context, "未检测到 Shizuku，可先跳过", Toast.LENGTH_SHORT).show()
+            PermissionCenter.Kind.PRIVILEGED -> {
+                val registry = ManagerServices.of(context).registry
+                if (registry.state.value.available) {
+                    registry.requestPermission { refreshTick++ }
+                } else {
+                    Toast.makeText(context, "未检测到提权通道，可先跳过", Toast.LENGTH_SHORT).show()
+                }
             }
 
             else -> when (item.id) {
@@ -232,7 +236,7 @@ private fun PermissionRow(
             OnboardingTextAction(
                 label = when (item.kind) {
                     PermissionCenter.Kind.RUNTIME -> "申请"
-                    PermissionCenter.Kind.SHIZUKU -> "去授权"
+                    PermissionCenter.Kind.PRIVILEGED -> "去授权"
                     else -> "去设置"
                 },
                 onClick = onAction,

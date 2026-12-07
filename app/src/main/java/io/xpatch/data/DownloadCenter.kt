@@ -286,7 +286,7 @@ object DownloadCenter {
                     context = app,
                     taskId = id,
                     title = task.title,
-                    text = text ?: "",
+                    text = text,
                     percent = percent,
                     paused = task.paused,
                     indeterminate = task.percent <= 0 && !task.paused,

@@ -40,12 +40,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -354,6 +358,7 @@ internal fun OriginalsPanel(
     totalSize: Long,
     onOpen: (OnlinePackageStore.OnlineEntry) -> Unit,
     onDelete: (OnlinePackageStore.OnlineEntry) -> Unit,
+    error: String? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -367,6 +372,16 @@ internal fun OriginalsPanel(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
+            )
+        }
+        if (error != null) {
+            Text(
+                "原包读取失败：" + error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PagePad.horizontal),
             )
         }
         Column(
@@ -548,7 +563,8 @@ internal fun OnlineFailedLinkDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
     val browserUrl = detailUrl
     val usableUrl = url.ifBlank { browserUrl }
@@ -599,7 +615,7 @@ internal fun OnlineFailedLinkDialog(
         Spacer(Modifier.height(Space.xs))
         androidx.compose.material3.TextButton(
             onClick = {
-                clipboard.setText(AnnotatedString(usableUrl))
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("XPatch", usableUrl))) }
                 copied = true
             },
         ) {

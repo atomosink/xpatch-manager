@@ -24,6 +24,7 @@ class ApkSigner(private val context: Context) {
     fun sign(input: File, output: File, profile: SignatureStore.Profile) {
         val (key, certificate) = load(profile)
 
+        @Suppress("DEPRECATION")
         val signerConfig = DefaultApkSignerEngine.SignerConfig.Builder(
             profile.name,
             key,

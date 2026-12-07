@@ -243,21 +243,25 @@ private fun HiddenAppEntry(app: AppInfo, onInstall: (AppInfo) -> Unit) {
 }
 
 @Composable
-internal fun ShizukuSettingsRows(
-    ready: Boolean,
-    available: Boolean,
+internal fun ShellSettingsRows(
+    status: io.xpatch.data.ShellStatus,
     onRequest: () -> Unit,
     onRecheck: () -> Unit,
 ) {
     SettingItem(
         title = "Shizuku 服务",
-        value = when {
-            ready -> "可用"
-            available -> "未授权"
-            else -> "不可用"
+        value = when (status) {
+            io.xpatch.data.ShellStatus.READY -> "可用"
+            io.xpatch.data.ShellStatus.NO_PERMISSION -> "未授权"
+            io.xpatch.data.ShellStatus.NOT_RUNNING -> "未启动"
+            io.xpatch.data.ShellStatus.NOT_INSTALLED -> "不可用"
         },
         arrow = true,
-        onClick = if (ready || available) onRecheck else onRequest,
+        onClick = when (status) {
+            io.xpatch.data.ShellStatus.READY,
+            io.xpatch.data.ShellStatus.NO_PERMISSION -> onRecheck
+            else -> onRequest
+        },
     )
 }
 

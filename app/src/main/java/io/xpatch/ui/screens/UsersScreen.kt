@@ -40,11 +40,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun UsersScreen(
     users: List<XpUser>,
     installedIn: Set<Int>,
+    channelLabel: String,
     onInstallManager: (Int) -> Unit,
 ) {
     val miuix = LocalMiuix.current
     val current = remember { UserDirectory.currentUserId() }
-    val channel = remember { UserDirectory.channelLabel() }
     LazyColumn(
         state = rememberPageScrollState(),
         contentPadding = PaddingValues(top = 4.dp, bottom = rememberListBottomPadding(true)),
@@ -78,7 +78,7 @@ internal fun UsersScreen(
         }
         item {
             Text(
-                channel,
+                channelLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),

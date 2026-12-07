@@ -16,7 +16,6 @@ class XpBuildPlugin : Plugin<Project> {
             val compileSdk = android.compileSdk
                 ?: throw IllegalStateException("compileSdk is not set")
             val buildTools = android.buildToolsVersion
-                ?: throw IllegalStateException("buildToolsVersion is not set")
             project.registerXpTasks(
                 compileSdk,
                 buildTools,

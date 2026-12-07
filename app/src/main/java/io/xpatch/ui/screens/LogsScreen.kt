@@ -52,7 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -81,6 +83,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun LogsScreen(
     runtime: RuntimeLogsState,
     crashes: List<CrashReport>,
+    crashImportError: String? = null,
     state: LogsState,
     labelOf: (String) -> String,
     onRefreshRuntime: () -> Unit,
@@ -102,10 +105,11 @@ internal fun LogsScreen(
     users: List<XpUser> = emptyList(),
     viewUser: Int = 0,
     onViewUserChange: (Int) -> Unit = {},
+    fullSearchStore: RuntimeLogStore? = null,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val store = remember { RuntimeLogStore() }
+    val store = remember(fullSearchStore) { fullSearchStore ?: RuntimeLogStore() }
 
     var queryText by remember { mutableStateOf(state.query) }
     var crashQueryText by remember { mutableStateOf(state.crashQuery) }
@@ -396,9 +400,9 @@ internal fun LogsScreen(
                     (base.filtered || truncated || readFailed || privateDir || users.size > 1)
                 if (showStatus) {
                     SlimStatusLine(
-                        matched = matched,
+                        matched = base.matched,
                         loaded = totalLoaded,
-                        filtered = base?.filtered == true,
+                        filtered = base.filtered,
                         snapshot = snapshot,
                         refreshing = runtime.refreshing,
                         fullSearching = fullSearching,
@@ -427,7 +431,7 @@ internal fun LogsScreen(
                     onOpenModule = onOpenModule,
                     onLoadMore = onLoadMoreRuntime,
                     onCopy = { entry ->
-                        clipboard.setText(AnnotatedString(entry.fullText))
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("XPatch", entry.fullText))) }
                         copyText = "已复制 " + entry.timeText
                         copyTick++
                     },
@@ -459,6 +463,7 @@ internal fun LogsScreen(
                 }
                 CrashList(
                     crashes = shownCrashes,
+                    crashImportError = crashImportError,
                     total = crashes.size,
                     query = needle,
                     listState = listState,
@@ -1020,6 +1025,7 @@ private fun RuntimeLogList(
 @Composable
 private fun CrashList(
     crashes: List<CrashReport>,
+    crashImportError: String?,
     total: Int,
     query: String,
     listState: LazyListState,
@@ -1040,8 +1046,8 @@ private fun CrashList(
             when {
                 total == 0 -> item(key = "state:empty-crash") {
                     LogStateCard(
-                        title = "暂无崩溃记录",
-                        body = "被注入应用崩溃或管理器异常退出后会生成记录。下拉可刷新",
+                        title = if (crashImportError != null) "崩溃记录导入失败" else "暂无崩溃记录",
+                        body = crashImportError ?: "被注入应用崩溃或管理器异常退出后会生成记录。下拉可刷新",
                         action = null,
                         onAction = {},
                     )

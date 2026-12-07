@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -411,7 +411,7 @@ internal fun RepoPageScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        Icons.Rounded.Sort,
+                        Icons.AutoMirrored.Rounded.Sort,
                         "排序",
                         Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary,
@@ -1017,7 +1017,7 @@ internal fun DownloadsScreen(
                             meta.add(formatSize(entry.size))
                             meta.add(formatTime(entry.time))
                             meta.add(status)
-                            if (outdated) meta.add("仓库已有 " + module?.version)
+                            if (outdated) meta.add("仓库已有 " + module.version)
                             Text(
                                 meta.joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,

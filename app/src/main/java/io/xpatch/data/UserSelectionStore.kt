@@ -2,7 +2,6 @@ package io.xpatch.data
 
 import android.content.Context
 import android.os.SystemClock
-import io.xpatch.patch.ShizukuBridge
 
 class UserSelectionStore(context: Context) {
 
@@ -27,7 +26,9 @@ class UserSelectionStore(context: Context) {
     }
 }
 
-object UserPackages {
+class UserPackages(
+    private val commands: ShellCommands,
+) {
 
     private val lock = Any()
     private val cache = HashMap<Int, Entry>()
@@ -45,15 +46,7 @@ object UserPackages {
     fun refresh(userId: Int): Set<String>? {
         if (userId == UserDirectory.currentUserId()) return null
         val now = SystemClock.elapsedRealtime()
-        val listed = runCatching { ShizukuBridge.exec("pm list packages --user $userId") }.getOrNull()
-        if (listed.isNullOrBlank()) return null
-        val parsed = listed.lineSequence()
-            .map { it.trim() }
-            .filter { it.startsWith("package:") }
-            .map { it.removePrefix("package:").trim() }
-            .filter { it.isNotEmpty() }
-            .toSet()
-        if (parsed.isEmpty()) return null
+        val parsed = commands.installedPackages(userId) ?: return null
         synchronized(lock) { cache[userId] = Entry(parsed, now) }
         return parsed
     }
@@ -72,5 +65,10 @@ object UserPackages {
         synchronized(lock) {
             if (userId == null) cache.clear() else cache.remove(userId)
         }
+    }
+
+    companion object {
+        fun of(context: Context, services: ManagerServices = ManagerServices.of(context)): UserPackages =
+            UserPackages(services.commands)
     }
 }

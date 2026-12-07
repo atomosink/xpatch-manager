@@ -37,6 +37,7 @@ class RemoteAccessServiceImpl(
             diff.getStringArrayList(KEY_DELETE)?.forEach { key -> editor.remove(key) }
             diff.getBundle(KEY_PUT)?.let { put ->
                 for (key in put.keySet()) {
+                    @Suppress("DEPRECATION")
                     when (val value = put.get(key)) {
                         null -> editor.remove(key)
                         is String -> editor.putString(key, value)

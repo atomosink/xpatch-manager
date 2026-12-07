@@ -33,7 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
@@ -60,7 +60,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -73,44 +72,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboardManager
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.xpatch.data.BackupArchive
-import io.xpatch.data.CrashCatalog
-import io.xpatch.data.CrashReport
 import io.xpatch.data.CrashStore
 import io.xpatch.data.DiagLog
 import io.xpatch.data.DownloadCenter
 import io.xpatch.data.EnvInfoCollector
 import io.xpatch.data.ExportStore
 import io.xpatch.data.HostCrashImporter
-import io.xpatch.data.ManagerRepository
+import io.xpatch.data.ManagerServices
 import io.xpatch.data.ModuleApiStore
 import io.xpatch.data.ModuleUpdate
 import io.xpatch.data.OnlinePackageStore
 import io.xpatch.data.PatchExportRef
-import io.xpatch.data.PatchHistoryStore
-import io.xpatch.data.PatchRecord
+import io.xpatch.data.PermissionCenter
 import io.xpatch.data.RepoStore
 import io.xpatch.data.RestartCenter
 import io.xpatch.data.RuntimeLogStore
-import io.xpatch.data.ScopeFileWriter
-import io.xpatch.data.ScopeStore
 import io.xpatch.data.SettingsStore
+import io.xpatch.data.ShellStatus
 import io.xpatch.data.SignatureStore
 import io.xpatch.data.SoftwareSource
 import io.xpatch.data.UpdateChecker
 import io.xpatch.data.UserDirectory
-import io.xpatch.data.UserPackages
 import io.xpatch.data.UserSelectionStore
-import io.xpatch.data.XpUser
 import io.xpatch.model.AppInfo
 import io.xpatch.model.ModuleInfo
 import io.xpatch.patch.InstallHelper
@@ -118,8 +113,7 @@ import io.xpatch.patch.InstallLaunch
 import io.xpatch.patch.PatchFingerprint
 import io.xpatch.patch.PatchOptions
 import io.xpatch.patch.PatchService
-import io.xpatch.patch.ShizukuBridge
-import io.xpatch.patch.ShizukuInstaller
+import io.xpatch.patch.SilentInstaller
 import io.xpatch.ui.components.DialogAction
 import io.xpatch.ui.components.LiquidBar
 import io.xpatch.ui.components.PatchProgress
@@ -149,8 +143,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -168,29 +160,32 @@ fun MainScaffold(
     onThemeColorChange: (io.xpatch.data.ThemeColor) -> Unit = {},
     onDynamicColorChange: (Boolean) -> Unit = {},
     onOledDarkChange: (Boolean) -> Unit = {},
+    onOnboardingDone: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val repository = remember { ManagerRepository(context) }
-    val settingsStore = remember { SettingsStore(context) }
-    val repoStore = remember { RepoStore(context) }
-    val backupArchive = remember { BackupArchive(context) }
-    val exportStore = remember { ExportStore(context) }
-    val patchService = remember { PatchService(context) }
-    val signatureStore = remember { SignatureStore(context) }
-    val historyStore = remember { PatchHistoryStore(context) }
-    var signatures by remember { mutableStateOf(emptyList<SignatureStore.Profile>()) }
-    var defaultSignatureId by remember { mutableStateOf(SignatureStore.BUILTIN_XPATCH) }
-    var historyTick by remember { mutableIntStateOf(0) }
-    var currentRecordId by remember { mutableStateOf<String?>(null) }
-    val historyState = produceState(
-        initialValue = HistorySnapshot(),
-        historyTick,
-    ) {
-        value = withContext(Dispatchers.IO) {
-            val records = runCatching { historyStore.list() }.getOrDefault(emptyList())
-            HistorySnapshot(records = records, totalSize = runCatching { historyStore.totalSize() }.getOrDefault(0L))
-        }
-    }
+    val services = remember { ManagerServices.of(context) }
+    val gateways = services
+    val centerFactory = remember { CenterFactory(services) }
+    val settingsCenter: SettingsCenter = viewModel(factory = centerFactory)
+    val catalogCenter: CatalogCenter = viewModel(factory = centerFactory)
+    val patchCenter: PatchCenter = viewModel(factory = centerFactory)
+    val scopeCenter: ScopeCenter = viewModel(factory = centerFactory)
+    val logsCenter: LogsCenter = viewModel(factory = centerFactory)
+    val repoCenter: RepoCenter = viewModel(factory = centerFactory)
+    val onlineCenter: OnlineCenter = viewModel(factory = centerFactory)
+    val historyCenter: HistoryCenter = viewModel(factory = centerFactory)
+    val exportCenter: ExportCenter = viewModel(factory = centerFactory)
+    val catalogState by catalogCenter.state.collectAsState()
+    val repository = services.repository
+    val settingsStore = services.settingsStore
+    val repoStore = services.repoStore
+    val backupArchive = services.backupArchive
+    val exportStore = services.exportStore
+    val patchService = services.patchService
+    val signatureStore = services.signatureStore
+    val historyStore = services.historyStore
+    val historyState by historyCenter.snapshot.collectAsState()
+    val currentRecordId by historyCenter.currentRecordId.collectAsState()
     val scope = rememberCoroutineScope()
 
     val nav = rememberNavigator()
@@ -198,20 +193,15 @@ fun MainScaffold(
     val saveableStateHolder = rememberSaveableStateHolder()
     val retainedKeys = remember { mutableSetOf<String>() }
     val miuix = LocalMiuix.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val logsState = remember { LogsState() }
     var logDetailState by remember { mutableStateOf(LogDetailState()) }
     val logDetailList = androidx.compose.foundation.lazy.rememberLazyListState()
-    var logsRefreshing by remember { mutableStateOf(false) }
-    var logsLoadingMore by remember { mutableStateOf(false) }
-    var logsRuntime by remember {
-        mutableStateOf(RuntimeLogsState(hasAccess = false))
-    }
+    val logsStateHolder by logsCenter.state.collectAsState()
+    val logsRefreshing = logsStateHolder.refreshing
+    val logsRuntime = logsStateHolder.runtime
     var homeRefreshing by remember { mutableStateOf(false) }
-    var shizukuAvailable by remember { mutableStateOf(ShizukuBridge.isAvailable()) }
-    var shizukuReady by remember {
-        mutableStateOf(shizukuAvailable && ShizukuBridge.hasPermission())
-    }
+    val shellState by services.registry.state.collectAsState()
     var modulesRefreshing by remember { mutableStateOf(false) }
     var pendingExportFileName by remember { mutableStateOf<String?>(null) }
     var pendingLogText by remember { mutableStateOf<String?>(null) }
@@ -234,56 +224,43 @@ fun MainScaffold(
     var scopeSort by remember { mutableIntStateOf(0) }
     var scopeReversed by remember { mutableStateOf(false) }
     val scopeListState = androidx.compose.foundation.lazy.rememberLazyListState()
-    var includeSystem by remember { mutableStateOf(false) }
+    var includeSystem = catalogState.includeSystem
     var showAddDialog by remember { mutableStateOf(false) }
-    var busyText by remember { mutableStateOf<String?>(null) }
-    var patchRunning by remember { mutableStateOf(false) }
-    var patchProgress by remember { mutableIntStateOf(0) }
-    var patchFailure by remember { mutableStateOf<String?>(null) }
-    val patchLog = remember { mutableStateListOf<String>() }
-    val appendLog: (String) -> Unit = { line ->
-        patchLog.add(line)
-    }
-    var result by remember { mutableStateOf<PatchService.Outcome?>(null) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    var pendingInstall by remember { mutableStateOf<PatchService.Outcome?>(null) }
-    var pendingInstallProfileName by remember { mutableStateOf("") }
-    var pendingInstallUsers by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var showPendingUserDialog by remember { mutableStateOf(false) }
-    var confirmInstall by remember { mutableStateOf<PatchService.Outcome?>(null) }
+    val patchState by patchCenter.state.collectAsState()
+    val busyText = patchState.busyText
+    val patchRunning = patchState.running
+    val patchProgress = patchState.progress
+    val patchFailure = patchState.failure
+    val patchLog = patchState.log
+    val appendLog: (String) -> Unit = { line -> patchCenter.appendLog(line) }
+    val result = patchState.result
+    val failure = patchState.pageFailure
+    val pendingInstall = patchState.pendingInstall
+    val pendingInstallProfileName = patchState.pendingInstallProfileName
+    val pendingInstallUsers = patchState.pendingInstallUsers
+    val showPendingUserDialog = patchState.showPendingUserDialog
+    val confirmInstall = patchState.confirmInstall
+    val pendingUninstall = patchState.pendingUninstall
+    val uninstallingTarget = patchState.uninstallingTarget
+    val installBlocked = patchState.installBlocked
     var pendingUserInstall by remember { mutableStateOf<AppInfo?>(null) }
-    val users by produceState(initialValue = UserDirectory.cached(), shizukuReady) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { UserDirectory.refresh(context) }.getOrDefault(UserDirectory.cached())
-        }
+    val users = catalogState.users
+    val usersInstalledIn = catalogState.usersInstalledIn
+    val selectionStore = services.selectionStore
+    val homeUser = catalogState.homeUser
+    val moduleUser = catalogState.moduleUser
+    val logsUser = catalogState.logsUser
+    val activeLogStore = remember(logsUser) {
+        RuntimeLogStore(
+            userId = logsUser,
+            pfdReader = services.registry.shell::openRead,
+        )
     }
-    var usersInstalledIn by remember { mutableStateOf(emptySet<Int>()) }
-    LaunchedEffect(users, shizukuReady) {
-        usersInstalledIn = withContext(Dispatchers.IO) { probeManagerUsers(users) }
-    }
-    val selectionStore = remember { UserSelectionStore(context) }
-    var homeUser by remember { mutableIntStateOf(selectionStore.of(UserSelectionStore.HOME)) }
-    var moduleUser by remember { mutableIntStateOf(selectionStore.of(UserSelectionStore.MODULES)) }
-    var logsUser by remember { mutableIntStateOf(selectionStore.of(UserSelectionStore.LOGS)) }
-    LaunchedEffect(users) {
-        val fallback = users.firstOrNull { it.id == UserDirectory.currentUserId() }?.id
-            ?: users.firstOrNull()?.id
-        if (fallback != null && users.none { it.id == homeUser }) homeUser = fallback
-        if (fallback != null && users.none { it.id == moduleUser }) moduleUser = fallback
-        if (fallback != null && users.none { it.id == logsUser }) logsUser = fallback
-    }
-    val activeLogStore = remember(logsUser) { RuntimeLogStore(userId = logsUser) }
-    val logStateCache = remember { HashMap<Int, RuntimeLogsState>() }
-    var pendingUninstall by remember { mutableStateOf<PatchService.Outcome?>(null) }
-    var uninstallingTarget by remember { mutableStateOf<PatchService.Outcome?>(null) }
-    var installBlocked by remember { mutableStateOf<InstallBlock?>(null) }
 
-    var patchedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
-    var patchableApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
-    var modules by remember { mutableStateOf<List<ModuleInfo>>(emptyList()) }
-    var userRefreshTick by remember { mutableIntStateOf(0) }
-    var catalogApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
-    var catalogReady by remember { mutableStateOf(false) }
+    val patchedApps = catalogState.patchedApps
+    val modules = catalogState.modules
+    val userRefreshTick = catalogState.userRefreshTick
+    val catalogReady = catalogState.catalogReady
     val catalogRequests = remember { Channel<Unit>(Channel.CONFLATED) }
     var catalogNeedsScan by remember { mutableStateOf(false) }
     var catalogForceScan by remember { mutableStateOf(false) }
@@ -292,17 +269,19 @@ fun MainScaffold(
         catalogForceScan = catalogForceScan || force
         catalogRequests.trySend(Unit)
     }
-    var settings by remember { mutableStateOf(settingsStore.load()) }
+    val settings by settingsCenter.settings.collectAsState()
+    val signatures by settingsCenter.signatures.collectAsState()
+    val defaultSignatureId by settingsCenter.defaultSignatureId.collectAsState()
     var diagLogUnwritable by remember { mutableStateOf(settings.diagLogUnwritable) }
-    var onboardingDone by remember { mutableStateOf(settings.onboardingDone) }
+    val onboardingDone = settings.onboardingDone
     if (!onboardingDone) {
         OnboardingScreen(
             onAcceptDisclaimer = {
-                settingsStore.setDisclaimerAcceptedAt(System.currentTimeMillis())
+                settingsCenter.setDisclaimerAcceptedAt(System.currentTimeMillis())
             },
             onComplete = {
-                settingsStore.setOnboardingDone(true)
-                onboardingDone = true
+                settingsCenter.setOnboardingDone(true)
+                onOnboardingDone()
             },
             onExit = { (context as? android.app.Activity)?.finish() },
         )
@@ -320,34 +299,28 @@ fun MainScaffold(
             startupUpdate = result.release
         }
     }
-    var crashes by remember { mutableStateOf<List<CrashReport>>(emptyList()) }
-    var crashTick by remember { mutableIntStateOf(0) }
-    var repoModules by remember { mutableStateOf<List<RepoStore.RepoModule>>(emptyList()) }
-    var repoBusy by remember { mutableStateOf(false) }
-    var repoDownloadPkg by remember { mutableStateOf<String?>(null) }
-    var repoDownloadProgress by remember { mutableIntStateOf(0) }
-    var repoDownloadDoneTick by remember { mutableIntStateOf(0) }
-    var repoDownloadTaskId by remember { mutableStateOf<Long?>(null) }
-    var repoError by remember { mutableStateOf<String?>(null) }
-    val onlineStore = remember { OnlinePackageStore(context) }
-    var onlineApp by remember { mutableStateOf<OnlinePackageStore.OnlineApp?>(null) }
-    var onlineVersions by remember { mutableStateOf<List<OnlinePackageStore.OnlineVersion>>(emptyList()) }
-    var onlinePrompt by remember { mutableStateOf<OnlinePrompt?>(null) }
-    var onlineProgress by remember { mutableStateOf<OnlineProgress?>(null) }
-    var onlineCapsule by remember { mutableStateOf(OnlineCapsuleState.HIDDEN) }
-    var onlineOnlyDownload by remember { mutableStateOf(false) }
-    var onlineFailedUrl by remember { mutableStateOf<String?>(null) }
-    var onlineFailedDetailUrl by remember { mutableStateOf("") }
-    var onlineNotice by remember { mutableStateOf<Triple<String, String, String>?>(null) }
-    var onlineTargetPending by remember { mutableStateOf<PatchTarget?>(null) }
-    var onlineUseOnlyDownload by remember { mutableStateOf(false) }
-    var onlineDownloadTick by remember { mutableIntStateOf(0) }
-    var onlinePromptToken by remember { mutableIntStateOf(0) }
+    val crashTick = logsStateHolder.crashTick
+    val repoState by repoCenter.state.collectAsState()
+    val repoModules = repoState.modules
+    val repoBusy = repoState.busy
+    val repoDownloadPkg = repoState.downloadPkg
+    val repoDownloadProgress = repoState.downloadProgress
+    val repoDownloadDoneTick = repoState.downloadDoneTick
+    val repoDownloadTaskId = repoState.downloadTaskId
+    val onlineState by onlineCenter.state.collectAsState()
+    val onlineApp = onlineState.app
+    val onlineVersions = onlineState.versions
+    val onlinePrompt = onlineState.prompt
+    val onlineProgress = onlineState.progress
+    val onlineCapsule = onlineState.capsule
+    val onlineFailedUrl = onlineState.failedUrl
+    val onlineFailedDetailUrl = onlineState.failedDetailUrl
+    val onlineNotice = onlineState.notice
+    val onlineTargetPending = onlineState.targetPending
+    val onlineUseOnlyDownload = onlineState.useOnlyDownload
+    val onlineEntries = onlineState.entries
     var historyTab by remember { mutableIntStateOf(0) }
-    val onlineVersionsById = remember { java.util.concurrent.ConcurrentHashMap<Long, Pair<OnlinePackageStore.OnlineApp, OnlinePackageStore.OnlineVersion>>() }
-    val onlineEntries by produceState(initialValue = emptyList<OnlinePackageStore.OnlineEntry>(), onlineDownloadTick) {
-        value = withContext(Dispatchers.IO) { onlineStore.downloads() }
-    }
+    val onlineVersionsById = onlineCenter.versionsById
     var token by remember { mutableIntStateOf(0) }
     LaunchedEffect(token) {
         diagLogUnwritable = withContext(Dispatchers.IO) { settingsStore.load().diagLogUnwritable }
@@ -359,11 +332,16 @@ fun MainScaffold(
         userRefreshTick,
     ) {
         value = withContext(Dispatchers.IO) {
-            val visible = UserPackages.visibleIn(homeUser, patchedApps.map { it.packageName })
-            HomeSplit(
-                visible = patchedApps.filter { it.packageName in visible },
-                hidden = patchedApps.filter { it.packageName !in visible },
-            )
+            val visible = services.userPackages
+                .visibleIn(homeUser, patchedApps.map { it.packageName })
+            if (visible == null) {
+                HomeSplit(visible = patchedApps, hidden = emptyList())
+            } else {
+                HomeSplit(
+                    visible = patchedApps.filter { it.packageName in visible },
+                    hidden = patchedApps.filter { it.packageName !in visible },
+                )
+            }
         }
     }
     val homeScopeCounts by produceState(
@@ -376,7 +354,7 @@ fun MainScaffold(
             if (homeUser == UserDirectory.currentUserId()) {
                 emptyMap()
             } else {
-                val store = ScopeStore(context, homeUser)
+                val store = services.scopeStoreOf(homeUser)
                 patchedApps.associate { it.packageName to store.countModules(it.packageName) }
             }
         }
@@ -389,7 +367,7 @@ fun MainScaffold(
         userRefreshTick,
     ) {
         value = withContext(Dispatchers.IO) {
-            val store = if (moduleUser == UserDirectory.currentUserId()) null else ScopeStore(context, moduleUser)
+            val store = if (moduleUser == UserDirectory.currentUserId()) null else services.scopeStoreOf(moduleUser)
             if (store == null) {
                 modules
             } else {
@@ -400,128 +378,40 @@ fun MainScaffold(
             }
         }
     }
-    var exportTarget by remember { mutableStateOf<ExportStore.Target?>(null) }
-    var exportChecked by remember { mutableStateOf(false) }
+    val exportTarget by exportCenter.target.collectAsState()
+    val exportChecked by exportCenter.checked.collectAsState()
     LaunchedEffect(settings.exportTreeUri, token) {
-        exportTarget = withContext(Dispatchers.IO) {
-            if (settings.exportTreeUri.isBlank()) null else exportStore.savedTarget()
-        }
-        exportChecked = true
+        exportCenter.refreshTarget(settings.exportTreeUri)
     }
-    val scopeSyncLocks = remember { HashMap<String, Mutex>() }
-    val syncScopeFile: (String, Int) -> Unit = sync@{ appPackage, userId ->
-        val lock = synchronized(scopeSyncLocks) {
-            scopeSyncLocks.getOrPut("$userId:$appPackage") { Mutex() }
-        }
-        scope.launch(Dispatchers.IO) {
-            lock.withLock {
-                val result = ScopeFileWriter(context).sync(appPackage, userId)
-                if (!result.ok) {
-                    DiagLog.add(3, 6)
-                } else if (userId == UserDirectory.currentUserId()) {
-                    val version = repository.scopeSyncVersion(appPackage)
-                    repository.acknowledgeScopeSync(appPackage, version)
-                }
-            }
-        }
+    val syncScopeFile: (String, Int) -> Unit = { appPackage, userId ->
+        scopeCenter.syncScopeFile(appPackage, userId)
     }
     val setScopeFor: (String, String, Boolean, Int) -> Unit = { modulePackage, appPackage, inScope, userId ->
-        val store = ScopeStore(context, userId)
-        store.setInScope(modulePackage, appPackage, inScope)
-        syncScopeFile(appPackage, userId)
-        if (userId == UserDirectory.currentUserId()) {
-            repository.invalidate()
-        }
-        userRefreshTick++
+        scopeCenter.setScopeFor(modulePackage, appPackage, inScope, userId)
         token++
     }
 
-    val startPatch: suspend (PatchTarget, PatchOptions) -> Unit = startPatch@{ target, options ->
-        settingsStore.setHookCore(options.hookCore)
-        settingsStore.setSignatureBypassLevel(options.bypassLevel)
-        settingsStore.setInjectSignature(options.injectSignature)
-        settingsStore.setFileProvider(options.fileProvider)
-        settingsStore.setForceOverwrite(options.forceOverwrite)
-        settingsStore.setSigMode(options.sigMode)
-        settingsStore.setInjectObfuscate(options.obfuscate)
-        settingsStore.setInjectKeepCrashPermission(options.obfuscateKeepCrashPermission)
-        settings = settings.copy(
-            hookCore = options.hookCore,
-            signatureBypassLevel = options.bypassLevel,
-            injectSignature = options.injectSignature,
-            fileProvider = options.fileProvider,
-            forceOverwrite = options.forceOverwrite,
-            sigMode = options.sigMode,
-            injectObfuscate = options.obfuscate,
-            injectKeepCrashPermission = options.obfuscateKeepCrashPermission,
-        )
-        val sourceKey = patchSourceKey(target)
-        val fingerprint = PatchFingerprint.of(sourceKey, options)
-        val summary = PatchFingerprint.summary(options)
-        val recordVersionName = options.versionName ?: patchVersionName(target)
-        val recordVersionCode = options.versionCode?.toLong() ?: patchVersionCode(target)
-        busyText = null
-        patchLog.clear()
-        patchProgress = 0
-        patchFailure = null
-        patchRunning = true
-        val runOptions = options.copy(logLevel = settings.patchLogLevel)
-        runCatching {
-            when (target) {
-                is PatchTarget.Installed -> patchService.build(
-                    target.app,
-                    runOptions,
-                    onLog = appendLog,
-                    onProgress = { patchProgress = it },
-                )
-
-                is PatchTarget.FromFile -> patchService.buildFromFile(
-                    target.file,
-                    target.label,
-                    runOptions,
-                    onLog = appendLog,
-                    onProgress = { patchProgress = it },
-                )
-            }
-        }.onSuccess { outcome ->
-            DiagLog.add(1, 3)
-            patchProgress = 100
-            result = outcome
-            val record = PatchRecord(
-                id = historyStore.newId(),
-                time = System.currentTimeMillis(),
-                packageName = outcome.packageName,
-                label = outcome.label,
-                versionName = recordVersionName,
-                versionCode = recordVersionCode,
-                sourceKey = sourceKey,
-                fingerprint = fingerprint,
-                optionSummary = summary,
-                apkPath = outcome.apk.absolutePath,
-                apkSize = outcome.apk.length(),
-                apkModified = outcome.apk.lastModified(),
-                bootDex = outcome.bootDex,
-                originalFactory = outcome.originalFactory,
-                config = outcome.config,
-                forceOverwrite = outcome.forceOverwrite,
+    val startPatch: suspend (PatchTarget, PatchOptions) -> Unit = { target, options ->
+        settingsCenter.update {
+            it.copy(
+                hookCore = options.hookCore,
+                signatureBypassLevel = options.bypassLevel,
+                injectSignature = options.injectSignature,
+                fileProvider = options.fileProvider,
+                forceOverwrite = options.forceOverwrite,
+                sigMode = options.sigMode,
+                injectObfuscate = options.obfuscate,
+                injectKeepCrashPermission = options.obfuscateKeepCrashPermission,
             )
-            withContext(Dispatchers.IO) {
-                historyStore.record(record)
-            }
-            currentRecordId = record.id
-            historyTick++
-            token++
-        }.onFailure {
-            DiagLog.add(3, 3)
-            appendLog("失败：" + it.message)
-            patchFailure = it.message ?: "未知错误"
         }
-        patchRunning = false
+        patchCenter.startPatch(target, options)
+        historyCenter.refresh()
+        token++
     }
 
     val openApkFile: (File) -> Unit = { file ->
         scope.launch {
-            busyText = "正在读取 APK…"
+            patchCenter.setBusy("正在读取 APK…")
             val info = withContext(Dispatchers.IO) {
                 runCatching {
                     context.packageManager.getPackageArchiveInfo(
@@ -530,9 +420,9 @@ fun MainScaffold(
                     )?.apply { applicationInfo?.sourceDir = file.absolutePath }
                 }.getOrNull()
             }
-            busyText = null
+            patchCenter.setBusy(null)
             if (info == null) {
-                failure = "无法读取该 APK 的信息，文件可能已损坏"
+                patchCenter.setPageFailure("无法读取该 APK 的信息，文件可能已损坏")
             } else {
                 val app = io.xpatch.model.AppInfo(
                     packageName = info.packageName,
@@ -562,7 +452,7 @@ fun MainScaffold(
 
     val openApkStream: (() -> java.io.InputStream?) -> Unit = { openInput ->
         scope.launch {
-            busyText = "正在读取 APK…"
+            patchCenter.setBusy("正在读取 APK…")
             val file = withContext(Dispatchers.IO) {
                 val dir = File(context.cacheDir, "input").apply { mkdirs() }
                 val target = File(dir, "picked.apk")
@@ -573,9 +463,9 @@ fun MainScaffold(
                 }
                 target
             }
-            busyText = null
+            patchCenter.setBusy(null)
             if (!file.isFile || file.length() == 0L) {
-                failure = "读取所选文件失败，请重新选择"
+                patchCenter.setPageFailure("读取所选文件失败，请重新选择")
                 return@launch
             }
             openApkFile(file)
@@ -589,9 +479,9 @@ fun MainScaffold(
         openApkStream { context.contentResolver.openInputStream(uri) }
     }
 
-    var pendingBackupScopeKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var pendingRestorePath by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingRestorePreview by remember { mutableStateOf<BackupArchive.Preview?>(null) }
+    val pendingBackupScopeKeys by exportCenter.pendingBackupScopeKeys.collectAsState()
+    val pendingRestorePath by exportCenter.pendingRestorePath.collectAsState()
+    val pendingRestorePreview by exportCenter.pendingRestorePreview.collectAsState()
     LaunchedEffect(pendingRestorePath) {
         val path = pendingRestorePath ?: return@LaunchedEffect
         if (pendingRestorePreview != null) return@LaunchedEffect
@@ -600,11 +490,11 @@ fun MainScaffold(
             if (file.isFile) backupArchive.inspect(file) else null
         }
         if (preview == null) {
-            pendingRestorePath = null
+            exportCenter.setPendingRestorePath(null)
             withContext(Dispatchers.IO) { runCatching { File(path).delete() } }
-            failure = "无法识别该备份文件"
+            patchCenter.setPageFailure("无法识别该备份文件")
         } else {
-            pendingRestorePreview = preview
+            exportCenter.setPendingRestorePreview(preview)
         }
     }
 
@@ -612,14 +502,14 @@ fun MainScaffold(
         ActivityResultContracts.CreateDocument(ExportStore.MIME_ZIP),
     ) { uri ->
         val scopes = BackupArchive.Scope.ofKeys(pendingBackupScopeKeys)
-        pendingBackupScopeKeys = arrayListOf()
+        exportCenter.clearPendingBackupScopeKeys()
         if (uri == null) return@rememberLauncherForActivityResult
         if (scopes.isEmpty()) {
             scope.launch(Dispatchers.IO) { exportStore.delete(uri.toString()) }
             return@rememberLauncherForActivityResult
         }
         scope.launch {
-            busyText = "正在备份数据…"
+            patchCenter.setBusy("正在备份数据…")
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { output ->
@@ -627,13 +517,13 @@ fun MainScaffold(
                     } ?: error("无法写入备份文件")
                 }
             }
-            busyText = null
+            patchCenter.setBusy(null)
             outcome.onSuccess { written ->
                 DiagLog.add(1, 4)
             }.onFailure {
                 withContext(Dispatchers.IO) { exportStore.delete(uri.toString()) }
                 DiagLog.add(3, 4)
-                failure = "备份失败：" + (it.message ?: "未知错误")
+                patchCenter.setPageFailure("备份失败：" + (it.message ?: "未知错误"))
             }
         }
     }
@@ -643,7 +533,7 @@ fun MainScaffold(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            busyText = "正在读取备份…"
+            patchCenter.setBusy("正在读取备份…")
             val staged = withContext(Dispatchers.IO) {
                 runCatching {
                     val dir = File(context.cacheDir, "restore").apply {
@@ -657,17 +547,17 @@ fun MainScaffold(
                     target
                 }
             }
-            busyText = null
-            staged.onSuccess { file -> pendingRestorePath = file.absolutePath }
-                .onFailure { failure = "读取备份失败：" + (it.message ?: "未知错误") }
+            patchCenter.setBusy(null)
+            staged.onSuccess { file -> exportCenter.setPendingRestorePath(file.absolutePath) }
+                .onFailure { patchCenter.setPageFailure("读取备份失败：" + (it.message ?: "未知错误")) }
         }
     }
 
     pendingRestorePreview?.let { preview ->
         val dismissRestore: () -> Unit = {
-            pendingRestorePreview = null
+            exportCenter.setPendingRestorePreview(null)
             pendingRestorePath?.let { path -> scope.launch(Dispatchers.IO) { runCatching { File(path).delete() } } }
-            pendingRestorePath = null
+            exportCenter.setPendingRestorePath(null)
         }
         XPatchDialog(
             miuix = miuix,
@@ -678,14 +568,14 @@ fun MainScaffold(
                 DialogAction("恢复", destructive = true) {
                     val path = pendingRestorePath
                     val scopeRestored = preview.scopes.contains(BackupArchive.Scope.SCOPE)
-                    pendingRestorePreview = null
-                    pendingRestorePath = null
+                    exportCenter.setPendingRestorePreview(null)
+                    exportCenter.setPendingRestorePath(null)
                     if (path != null) {
                         scope.launch {
-                            busyText = "正在恢复备份…"
+                            patchCenter.setBusy("正在恢复备份…")
                             val previousTargets = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    ScopeStore(context).exportAll().values.flatten().toSet()
+                                    services.scopeStoreOf(UserDirectory.currentUserId()).exportAll().values.flatten().toSet()
                                 }.getOrDefault(emptySet())
                             }
                             val outcome = withContext(Dispatchers.IO) {
@@ -694,27 +584,26 @@ fun MainScaffold(
                             outcome.onSuccess { restored ->
                                 DiagLog.add(if (restored.ok) 1 else 3, 5)
                                 val reloaded = settingsStore.load()
-                                settings = reloaded
+                                settingsCenter.reload()
                                 onThemeModeChange(reloaded.themeMode)
                                 onUiStyleChange(reloaded.uiStyle)
                                 onThemeColorChange(reloaded.themeColor)
                                 onDynamicColorChange(reloaded.dynamicColor)
                                 onOledDarkChange(reloaded.oledDark)
-                                signatures = signatureStore.allProfiles()
-                                defaultSignatureId = signatureStore.defaultProfileId()
+                                settingsCenter.reloadSignatures()
                                 repository.invalidate()
                                 repoStore.invalidate()
                                 historyStore.invalidate()
-                                historyTick++
+                                historyCenter.refresh()
                                 token++
                                 if (scopeRestored) {
-                                    busyText = "正在同步作用域…"
+                                    patchCenter.setBusy("正在同步作用域…")
                                     val synced = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            val current = ScopeStore(context).exportAll()
+                                            val current = services.scopeStoreOf(UserDirectory.currentUserId()).exportAll()
                                                 .values.flatten().toSet()
                                             val targets = previousTargets + current
-                                            val failed = ScopeFileWriter(context).syncAll(targets) { }
+                                            val failed = services.scopeWriter.syncAll(targets) { }
                                             targets.size to failed
                                         }
                                     }
@@ -723,19 +612,20 @@ fun MainScaffold(
                                     }.onFailure {
                                         DiagLog.add(3, 6)
                                     }
-                                    busyText = null
+                                    patchCenter.setBusy(null)
                                 } else {
-                                    busyText = null
+                                    patchCenter.setBusy(null)
                                 }
                                 if (!restored.ok) {
-                                    failure = "恢复未完全成功：" + (
-                                        restored.warnings.firstOrNull() ?: restored.summary
-                                        )
+                                    patchCenter.setPageFailure("恢复未完全成功：" + (
+                                            restored.warnings.firstOrNull() ?: restored.summary
+                                            ),
+                                    )
                                 }
                             }.onFailure {
-                                busyText = null
+                                patchCenter.setBusy(null)
                                 DiagLog.add(3, 5)
-                                failure = "恢复失败：" + (it.message ?: "未知错误")
+                                patchCenter.setPageFailure("恢复失败：" + (it.message ?: "未知错误"))
                             }
                             runCatching { File(path).delete() }
                         }
@@ -780,10 +670,10 @@ fun MainScaffold(
             val target = withContext(Dispatchers.IO) { exportStore.saveTarget(uri.toString()) }
             if (target == null) {
                 DiagLog.add(3, 7)
-                failure = "无法写入所选目录，请换一个目录"
+                patchCenter.setPageFailure("无法写入所选目录，请换一个目录")
                 return@launch
             }
-            settings = settingsStore.load()
+            settingsCenter.reload()
             token++
         }
     }
@@ -817,8 +707,8 @@ fun MainScaffold(
                         put(
                             "Shizuku",
                             when {
-                                ShizukuBridge.isAvailable() && ShizukuBridge.hasPermission() -> "已连接并授权"
-                                ShizukuBridge.isAvailable() -> "可连接未授权"
+                                shellState.granted -> "已连接并授权"
+                                shellState.available -> "可连接未授权"
                                 else -> "不可用"
                             },
                         )
@@ -867,135 +757,34 @@ fun MainScaffold(
             }.onSuccess {
                 DiagLog.add(1, 7)
             }.onFailure {
-                failure = "日志导出失败：写入导出文件失败：" + (it.message ?: "未知错误")
+                patchCenter.setPageFailure("日志导出失败：写入导出文件失败：" + (it.message ?: "未知错误"))
                 DiagLog.add(3, 7)
             }
         }
     }
 
     val loadRuntimeLogs: (Int) -> Unit = { requestUser ->
-        val store = RuntimeLogStore(userId = requestUser)
-        scope.launch {
-            if (!logsRefreshing) {
-                logsRefreshing = true
-                logsRuntime = RuntimeLogsState(loading = true, hasAccess = store.hasAccess(), userId = requestUser)
-                try {
-                    val loaded = withContext(Dispatchers.IO) {
-                        val targets = repository.patchedPackageNames()
-                        val merged = if (ShizukuBridge.hasPermission()) {
-                            runCatching {
-                                store.loadFirstPageMerged(
-                                    reader = { command -> ShizukuBridge.exec(command) },
-                                    targets = targets,
-                                    fileReader = { path, maxBytes -> ShizukuBridge.readText(path, maxBytes) },
-                                )
-                            }.getOrNull()
-                        } else {
-                            null
-                        }
-                        val firstPage = merged ?: runCatching { store.loadFirstPage(targets) }.getOrNull()
-                        firstPage?.let { capLogSnapshot(it) }
-                    }
-                    if (requestUser != logsUser) return@launch
-                    val snapshot = loaded?.first
-                    logsRuntime = if (snapshot != null) {
-                        RuntimeLogsState(
-                            snapshot = snapshot,
-                            loading = false,
-                            error = null,
-                            hasAccess = true,
-                            userId = requestUser,
-                        )
-                    } else {
-                        logsRuntime.copy(loading = false, error = "日志读取失败", userId = requestUser)
-                    }
-                if (loaded?.second == true) {
-                }
-            } catch (error: Throwable) {
-                if (requestUser == logsUser) {
-                    logsRuntime = logsRuntime.copy(
-                        loading = false,
-                        error = "日志读取失败：" + (error.message ?: "未知错误"),
-                        userId = requestUser,
-                    )
-                }
-            } finally {
-                logsRefreshing = false
-            }
-        }
-    }
+        logsCenter.loadRuntimeLogs(requestUser)
     }
 
     LaunchedEffect(logsUser) {
-        val cachedState = logStateCache[logsUser]
-        if (cachedState != null) {
-            logsRuntime = cachedState
-        } else {
-            logsRuntime = RuntimeLogsState(hasAccess = activeLogStore.hasAccess(), userId = logsUser)
-            loadRuntimeLogs(logsUser)
-        }
+        logsCenter.restoreCached(logsUser)
     }
 
     LaunchedEffect(logsUser, logsRuntime) {
-        if (logsRuntime.userId == logsUser) logStateCache[logsUser] = logsRuntime
+        logsCenter.rememberCache(logsUser)
     }
 
     LaunchedEffect(logsUser, crashTick) {
-        val importer = HostCrashImporter(context, logsUser)
-        withContext(Dispatchers.IO) {
-            runCatching {
-                importer.scan(
-                    targets = repository.patchedPackageNames(),
-                    shellReader = if (ShizukuBridge.hasPermission()) {
-                        HostCrashImporter.ShellReader { command -> ShizukuBridge.exec(command) }
-                    } else {
-                        null
-                    },
-                )
-            }
-        }
-        crashes = withContext(Dispatchers.IO) {
-            runCatching { CrashCatalog.load(context) }.getOrDefault(emptyList())
-        }
+        logsCenter.refreshCrashes(logsUser)
     }
 
     val loadMoreRuntimeLogs: suspend () -> Unit = {
-        val current = logsRuntime.snapshot
-        if (!logsLoadingMore && current != null && current.hasMore) {
-            logsLoadingMore = true
-            logsRuntime = logsRuntime.copy(loadingMore = true)
-            try {
-                val next = withContext(Dispatchers.IO) {
-                    runCatching { activeLogStore.loadMore(current) }.getOrNull()
-                }
-                if (next != null) {
-                    val (capped, truncated) = capLogSnapshot(next)
-                    logsRuntime = logsRuntime.copy(
-                        snapshot = capped,
-                        loadingMore = false,
-                        error = null,
-                    )
-                    if (truncated) {
-                    }
-                } else {
-                    logsRuntime = logsRuntime.copy(
-                        loadingMore = false,
-                        error = "加载更早的日志失败",
-                    )
-                }
-            } finally {
-                logsLoadingMore = false
-            }
-        }
+        logsCenter.loadMoreRuntimeLogs(logsUser)
     }
 
     LaunchedEffect(Unit) {
-        val (loadedProfiles, loadedDefaultId) = withContext(Dispatchers.IO) {
-            signatureStore.allProfiles() to signatureStore.defaultProfileId()
-        }
-        signatures = loadedProfiles
-        defaultSignatureId = loadedDefaultId
-        logsRuntime = logsRuntime.copy(hasAccess = activeLogStore.hasAccess())
+        logsCenter.setHasAccess(activeLogStore.hasAccess())
     }
 
     LaunchedEffect(repository) {
@@ -1006,15 +795,14 @@ fun MainScaffold(
             catalogForceScan = false
             try {
                 if (scan) {
-                    withContext(Dispatchers.IO) { UserPackages.refreshAll(users.map { it.id }) }
+                    withContext(Dispatchers.IO) {
+                        services.userPackages.refreshAll(users.map { it.id })
+                    }
                 }
                 val loaded = if (scan) repository.refresh(force) else repository.loadOverview()
                 if (!catalogNeedsScan && !catalogForceScan) {
                     val initialSync = !catalogReady && loaded.packageScanComplete
-                    patchedApps = loaded.patchedApps
-                    modules = loaded.modules
-                    catalogApps = loaded.apps
-                    catalogReady = loaded.packageScanComplete
+                    catalogCenter.applyCatalog(loaded)
                     val syncTargets = loaded.affectedScopeApps.toMutableSet()
                     if (initialSync) {
                         val initialTargets = loaded.patchedApps.map { it.packageName }
@@ -1022,11 +810,13 @@ fun MainScaffold(
                         syncTargets.addAll(initialTargets)
                     }
                     val owner = UserDirectory.currentUserId()
-                    syncTargets.forEach { target -> syncScopeFile(target, owner) }
+                    syncTargets.forEach { target -> scopeCenter.syncScopeFile(target, owner) }
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
+                DiagLog.add(3, 20)
+                appendLog("目录刷新失败：" + (error.message ?: "未知错误"))
             } finally {
                 if (!catalogNeedsScan && !catalogForceScan) {
                     homeRefreshing = false
@@ -1038,10 +828,6 @@ fun MainScaffold(
 
     LaunchedEffect(token) {
         requestCatalogRefresh(false, false)
-    }
-
-    LaunchedEffect(catalogApps, includeSystem) {
-        patchableApps = catalogApps.filter { includeSystem || !it.isSystem }
     }
 
 
@@ -1061,15 +847,15 @@ fun MainScaffold(
         }
     }
 
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                shizukuAvailable = ShizukuBridge.isAvailable()
-                shizukuReady = shizukuAvailable && ShizukuBridge.hasPermission()
+                services.registry.refresh()
+                catalogCenter.refreshUsers()
                 val access = activeLogStore.hasAccess()
                 val hadAccess = logsRuntime.hasAccess
-                logsRuntime = logsRuntime.copy(hasAccess = access)
+                logsCenter.setHasAccess(access)
                 if (access && (logsRuntime.snapshot == null || !hadAccess) && !logsRefreshing) {
                     loadRuntimeLogs(logsUser)
                 }
@@ -1164,7 +950,7 @@ fun MainScaffold(
     }
 
     val applyOnlineTarget: (PatchTarget, java.io.File) -> Unit = apply@{ target, file ->
-        onlineCapsule = OnlineCapsuleState.DONE
+        onlineCenter.setCapsule(OnlineCapsuleState.DONE)
         val label = when (target) {
             is PatchTarget.Installed -> target.app.label
             is PatchTarget.FromFile -> target.label
@@ -1192,7 +978,7 @@ fun MainScaffold(
     val fallbackModuleInstall: (String, java.io.File, String) -> Unit = { name, file, pkg ->
         if (!InstallHelper.canInstall(context)) {
             showToast("需要安装权限，请授权后重试")
-            installBlocked = InstallBlock(pkg)
+            patchCenter.setInstallBlocked(InstallBlock(pkg))
         } else {
             when (InstallHelper.installWithPreferred(context, file, settings.installerPackage)) {
                 InstallLaunch.LAUNCHED -> Unit
@@ -1209,7 +995,7 @@ fun MainScaffold(
     val fallbackInstall: (PatchService.Outcome) -> Unit = fallback@{ outcome ->
         if (!InstallHelper.canInstall(context)) {
             showToast("需要安装权限，请授权后重试")
-            installBlocked = InstallBlock(outcome.packageName)
+            patchCenter.setInstallBlocked(InstallBlock(outcome.packageName))
             return@fallback
         }
         when (InstallHelper.installWithPreferred(context, outcome.apk, settings.installerPackage)) {
@@ -1219,64 +1005,30 @@ fun MainScaffold(
         }
     }
 
-    val syncInstalledScope: (String, Collection<Int>) -> Unit = { appPackage, userIds ->
-        val currentUser = UserDirectory.currentUserId()
-        val source = ScopeStore(context, currentUser)
-        val sourceModules = source.modulesOf(appPackage)
-        userIds.distinct().forEach { userId ->
-            if (userId != currentUser && sourceModules.isNotEmpty()) {
-                runCatching { ScopeStore(context, userId).copyAppScope(source, appPackage) }
-            }
-            val result = runCatching { ScopeFileWriter(context).sync(appPackage, userId) }.getOrNull()
-            if (result != null && !result.ok) {
-                DiagLog.add(3, 6)
-            }
-        }
-        UserPackages.invalidate()
+    val installOutcome: (PatchService.Outcome) -> Unit = { outcome ->
+        patchCenter.install(outcome)
+        token++
     }
 
-    val installOutcome: (PatchService.Outcome) -> Unit = { outcome ->
-        scope.launch {
-            val currentUser = io.xpatch.data.UserDirectory.currentUserId()
-            val targets = outcome.installUsers.ifEmpty { setOf(currentUser) }.toSortedSet()
-            val others = targets.filter { it != currentUser }
-            val viaShizuku = ShizukuBridge.isAvailable()
-            busyText = if (viaShizuku) "正在通过 Shizuku 安装…" else null
-            try {
-                val step = if (outcome.forceOverwrite) {
-                    busyText = "正在强行覆盖安装…"
-                    val forced = ShizukuInstaller.installForceOverwrite(context, outcome.apk, outcome.packageName)
-                    forced
-                } else {
-                    ShizukuInstaller.install(context, outcome.apk, outcome.packageName, targets)
+    LaunchedEffect(patchCenter) {
+        patchCenter.events.collect { event ->
+            when (event) {
+                is PatchEvent.Installed -> {
+                    showToast(event.message)
+                    catalogCenter.bumpRefreshTick()
+                    requestCatalogRefresh(true, true)
                 }
-                when (step) {
-                    is ShizukuInstaller.Result.Success -> {
-                        showToast(step.message)
-                        withContext(Dispatchers.IO) { syncInstalledScope(outcome.packageName, targets) }
-                        userRefreshTick++
-                        requestCatalogRefresh(true, true)
-                    }
-                    is ShizukuInstaller.Result.Failure -> {
-                        if (outcome.forceOverwrite) {
-                            failure = step.message + "\n\n请确认 Shizuku 已授权，或改为普通打包后再安装。"
-                        } else {
-                            showToast(step.message)
-                            fallbackInstall(outcome)
-                        }
-                    }
-                    ShizukuInstaller.Result.Unavailable -> {
-                        if (outcome.forceOverwrite || others.isNotEmpty()) {
-                            failure = "安装到其他用户需要 Shizuku，当前不可用。\n\n请先安装并授权 Shizuku 后重试，或只选择当前用户。"
-                        } else {
-                            fallbackInstall(outcome)
-                        }
-                    }
+
+                is PatchEvent.FallbackInstall -> {
+                    if (event.message.isNotEmpty()) showToast(event.message)
+                    fallbackInstall(event.outcome)
                 }
-            } finally {
-                busyText = null
+
+                is PatchEvent.RecordSaved -> {
+                    historyCenter.setCurrentRecordId(event.recordId)
+                    historyCenter.refresh()
+                }
             }
-            token++
         }
     }
 
@@ -1289,13 +1041,13 @@ fun MainScaffold(
             signatureStore.certificateBytes(profile),
         )
         val target = outcome.copy(installUsers = users2)
-        result = null
-        patchLog.clear()
+        patchCenter.setResult(null)
+        patchCenter.clearLog()
         token++
         if (matched == false) {
-            pendingInstall = target
-            pendingInstallProfileName = profile.name
-            pendingInstallUsers = users2
+            patchCenter.setPendingInstall(target)
+            patchCenter.setPendingInstallProfileName(profile.name)
+            patchCenter.setPendingInstallUsers(users2)
         } else {
             installOutcome(target)
         }
@@ -1305,13 +1057,13 @@ fun MainScaffold(
         ActivityResultContracts.StartActivityForResult(),
     ) { _ ->
         val target = uninstallingTarget
-        uninstallingTarget = null
+        patchCenter.setUninstallingTarget(null)
         if (target == null) return@rememberLauncherForActivityResult
         val stillInstalled = runCatching {
             context.packageManager.getPackageInfo(target.packageName, 0)
         }.isSuccess
         if (stillInstalled) {
-            pendingInstall = target
+            patchCenter.setPendingInstall(target)
             return@rememberLauncherForActivityResult
         }
         repository.onPackageChanged(target.packageName)
@@ -1332,7 +1084,7 @@ fun MainScaffold(
     }
 
     val onRepoDownloadProgress: (Int) -> Unit = { percent ->
-        if (percent != repoDownloadProgress) repoDownloadProgress = percent
+        if (percent != repoDownloadProgress) repoCenter.setDownloadProgress(percent)
     }
 
     LaunchedEffect(onlineTaskRequest) {
@@ -1351,7 +1103,7 @@ fun MainScaffold(
             if (task != null && task.kind == DownloadCenter.Kind.ONLINE) {
                 val saved = onlineVersionsById[id] ?: DownloadCenter.onlineTaskOf(id)
                 if (saved != null) {
-                    onlineProgress = OnlineProgress(saved.first, saved.second, id)
+                    onlineCenter.setProgress(OnlineProgress(saved.first, saved.second, id))
                 }
             }
         }
@@ -1362,42 +1114,44 @@ fun MainScaffold(
         val id = repoDownloadTaskId ?: return@LaunchedEffect
         val task = downloadTasks[id] ?: return@LaunchedEffect
         if (task.percent != repoDownloadProgress) {
-            repoDownloadProgress = task.percent
+            repoCenter.setDownloadProgress(task.percent)
         }
     }
     LaunchedEffect(Unit) {
         DownloadCenter.events.collect { event ->
             when (event) {
                 is DownloadCenter.Event.ModuleReady -> {
-                    repoDownloadPkg = null
-                    repoDownloadTaskId = null
-                    repoDownloadDoneTick++
+                    repoCenter.setDownloadPkg(null)
+                    repoCenter.setDownloadTaskId(null)
+                    repoCenter.bumpDownloadDoneTick()
                     showToast("已下载 " + event.module.name + "，请到下载管理安装")
                     token++
                 }
 
                 is DownloadCenter.Event.Failed -> {
-                    repoDownloadPkg = null
-                    repoDownloadTaskId = null
+                    repoCenter.setDownloadPkg(null)
+                    repoCenter.setDownloadTaskId(null)
                     DiagLog.add(3, 10)
                 }
 
                 is DownloadCenter.Event.OnlineReady -> {
-                    onlineCapsule = OnlineCapsuleState.DONE
-                    onlineDownloadTick++
-                    if (!onlineUseOnlyDownload) {
-                        onlineTargetPending?.let { target ->
-                            onlineTargetPending = null
+                    onlineCenter.setCapsule(OnlineCapsuleState.DONE)
+                    onlineCenter.bumpDownloadTick()
+                    onlineCenter.bumpDownloadDone()
+                    val live = onlineCenter.state.value
+                    if (!live.useOnlyDownload) {
+                        live.targetPending?.let { target ->
+                            onlineCenter.setTargetPending(null)
                             applyOnlineTarget(target, event.file)
                         }
                     } else {
-                        onlineUseOnlyDownload = false
+                        onlineCenter.setUseOnlyDownload(false)
                         showToast("原包已保存到下载管理")
                     }
                 }
 
                 is DownloadCenter.Event.OnlineFailed -> {
-                    onlineCapsule = OnlineCapsuleState.HIDDEN
+                    onlineCenter.setCapsule(OnlineCapsuleState.HIDDEN)
                 }
             }
         }
@@ -1421,7 +1175,7 @@ fun MainScaffold(
     }
 
     fun showOnlineNotice(title: String, message: String, rawError: String) {
-        onlineNotice = Triple(title, message, rawError)
+        onlineCenter.setNotice(Triple(title, message, rawError))
     }
 
     fun reloadOnlinePrompt(
@@ -1430,39 +1184,41 @@ fun MainScaffold(
         source: SoftwareSource,
     ) {
         val display = seed.copy(source = source)
-        onlinePromptToken++
-        val token = onlinePromptToken
-        onlineApp = display
-        onlinePrompt = buildOnlinePrompt(display, emptyList(), target = target, loading = true)
+        onlineCenter.bumpPromptToken()
+        val token = onlineState.promptToken
+        onlineCenter.setApp(display)
+        onlineCenter.setPrompt(buildOnlinePrompt(display, emptyList(), target = target, loading = true))
         scope.launch {
-            val resolved = runCatching { onlineStore.resolve(seed.packageName, source) }.getOrNull()
-            if (token != onlinePromptToken || onlinePrompt == null) return@launch
+            val resolved = runCatching { onlineCenter.onlineStore.resolve(seed.packageName, source) }.getOrNull()
+            if (token != onlineCenter.state.value.promptToken) return@launch
+            if (onlineCenter.state.value.prompt == null) return@launch
             if (resolved == null) {
-                onlineCapsule = OnlineCapsuleState.HIDDEN
-                onlinePrompt = buildOnlinePrompt(
+                onlineCenter.setCapsule(OnlineCapsuleState.HIDDEN)
+                onlineCenter.setPrompt(buildOnlinePrompt(
                     display,
                     emptyList(),
                     target = target,
                     error = "这个源没有收录该应用",
-                )
+                ))
                 return@launch
             }
-            onlineApp = resolved
-            val listResult = runCatching { onlineStore.history(resolved) }
+            onlineCenter.setApp(resolved)
+            val listResult = runCatching { onlineCenter.onlineStore.history(resolved) }
             val list = listResult.getOrNull().orEmpty()
-            if (token != onlinePromptToken || onlinePrompt == null) return@launch
-            onlineVersions = list
+            if (token != onlineCenter.state.value.promptToken) return@launch
+            if (onlineCenter.state.value.prompt == null) return@launch
+            onlineCenter.setVersions(list)
             if (list.isEmpty()) {
-                onlineCapsule = OnlineCapsuleState.HIDDEN
-                onlinePrompt = buildOnlinePrompt(
+                onlineCenter.setCapsule(OnlineCapsuleState.HIDDEN)
+                onlineCenter.setPrompt(buildOnlinePrompt(
                     resolved,
                     emptyList(),
                     target = target,
                     error = listResult.exceptionOrNull()?.message ?: "这个源暂时没有可用版本",
-                )
+                ))
             } else {
-                onlineCapsule = OnlineCapsuleState.FOUND
-                onlinePrompt = buildOnlinePrompt(resolved, list, target = target)
+                onlineCenter.setCapsule(OnlineCapsuleState.FOUND)
+                onlineCenter.setPrompt(buildOnlinePrompt(resolved, list, target = target))
             }
         }
     }
@@ -1470,12 +1226,12 @@ fun MainScaffold(
     fun resolveOnline(target: PatchTarget, showPrompt: Boolean, reportFailure: Boolean = false) {
         val pkg = patchPackageName(target)
         if (pkg.isBlank() || !pkg.contains('.')) return
-        onlineCapsule = OnlineCapsuleState.CHECKING
+        onlineCenter.setCapsule(OnlineCapsuleState.CHECKING)
         scope.launch {
-            val resolveResult = runCatching { onlineStore.resolve(pkg, settings.softwareSource) }
+            val resolveResult = runCatching { onlineCenter.onlineStore.resolve(pkg, settings.softwareSource) }
             val app = resolveResult.getOrNull()
             if (app == null) {
-                onlineCapsule = OnlineCapsuleState.HIDDEN
+                onlineCenter.setCapsule(OnlineCapsuleState.HIDDEN)
                 if (reportFailure) {
                     val error = resolveResult.exceptionOrNull()
                     if (error != null) {
@@ -1486,10 +1242,10 @@ fun MainScaffold(
                 }
                 return@launch
             }
-            val historyResult = runCatching { onlineStore.history(app) }
+            val historyResult = runCatching { onlineCenter.onlineStore.history(app) }
             val versions = historyResult.getOrNull().orEmpty()
             if (versions.isEmpty()) {
-                onlineCapsule = OnlineCapsuleState.HIDDEN
+                onlineCenter.setCapsule(OnlineCapsuleState.HIDDEN)
                 if (reportFailure) {
                     val error = historyResult.exceptionOrNull()
                     if (error != null) {
@@ -1500,11 +1256,11 @@ fun MainScaffold(
                 }
                 return@launch
             }
-            onlineApp = app
-            onlineVersions = versions
-            onlineCapsule = OnlineCapsuleState.FOUND
+            onlineCenter.setApp(app)
+            onlineCenter.setVersions(versions)
+            onlineCenter.setCapsule(OnlineCapsuleState.FOUND)
             if (showPrompt) {
-                onlinePrompt = buildOnlinePrompt(app, versions, target = target)
+                onlineCenter.setPrompt(buildOnlinePrompt(app, versions, target = target))
             }
         }
     }
@@ -1517,22 +1273,23 @@ fun MainScaffold(
             versionName = entry.version,
             versionCode = entry.size,
         )
-        onlineApp = OnlinePackageStore.OnlineApp(entry.packageName, "", entry.name)
-        onlineTargetPending = target
-        onlineCapsule = OnlineCapsuleState.DONE
-        onlinePromptToken++
-        onlinePrompt = buildOnlinePrompt(onlineApp!!, emptyList(), target = target, loading = true)
+        val entryApp = OnlinePackageStore.OnlineApp(entry.packageName, "", entry.name)
+        onlineCenter.setApp(entryApp)
+        onlineCenter.setTargetPending(target)
+        onlineCenter.setCapsule(OnlineCapsuleState.DONE)
+        onlineCenter.bumpPromptToken()
+        onlineCenter.setPrompt(buildOnlinePrompt(entryApp, emptyList(), target = target, loading = true))
         scope.launch {
-            val app = runCatching { onlineStore.resolve(entry.packageName, settings.softwareSource) }.getOrNull()
+            val app = runCatching { onlineCenter.onlineStore.resolve(entry.packageName, settings.softwareSource) }.getOrNull()
             if (app != null) {
-                onlineApp = app
-                val list = runCatching { onlineStore.history(app) }
-                onlinePrompt = list.fold(
+                onlineCenter.setApp(app)
+                val list = runCatching { onlineCenter.onlineStore.history(app) }
+                onlineCenter.setPrompt(list.fold(
                     onSuccess = { buildOnlinePrompt(app, it, target = target) },
                     onFailure = { buildOnlinePrompt(app, emptyList(), target = target, error = it.message ?: "获取失败") },
-                )
+                ))
             } else {
-                onlinePrompt = null
+                onlineCenter.setPrompt(null)
                 showToast("已打开本地原包")
                 nav.navigate(Page.Config(target))
             }
@@ -1541,30 +1298,30 @@ fun MainScaffold(
 
     val useOnlineVersion: (OnlinePackageStore.OnlineVersion, Boolean) -> Unit = use@{ version, onlyDownload ->
         val app = onlineApp ?: return@use
-        onlinePromptToken++
-        onlineUseOnlyDownload = onlyDownload
-        onlinePrompt = null
-        val cached = onlineStore.cachedApk(app.packageName, version.versionCode)
+        onlineCenter.bumpPromptToken()
+        onlineCenter.setUseOnlyDownload(onlyDownload)
+        onlineCenter.setPrompt(null)
+        val cached = onlineCenter.onlineStore.cachedApk(app.packageName, version.versionCode)
         if (cached != null) {
-            onlineDownloadTick++
+            onlineCenter.bumpDownloadDone()
             if (onlyDownload) {
                 showToast("该版本已在下载管理中")
             } else {
                 val target = onlineTargetPending
-                onlineTargetPending = null
+                onlineCenter.setTargetPending(null)
                 if (target != null) applyOnlineTarget(target, cached)
             }
             return@use
         }
-        onlineCapsule = OnlineCapsuleState.DOWNLOADING
-        onlineProgress = OnlineProgress(app, version, -1L)
+        onlineCenter.setCapsule(OnlineCapsuleState.DOWNLOADING)
+        onlineCenter.setProgress(OnlineProgress(app, version, -1L))
         scope.launch {
-            val resolved = runCatching { onlineStore.detail(app, version) }.getOrDefault(version)
+            val resolved = runCatching { onlineCenter.onlineStore.detail(app, version) }.getOrDefault(version)
             val wasHidden = onlineProgress == null
-            val id = DownloadCenter.startOnline(context, onlineStore, app, resolved)
+            val id = DownloadCenter.startOnline(context, onlineCenter.onlineStore, app, resolved)
             onlineVersionsById[id] = Pair(app, resolved)
             if (!wasHidden) {
-                onlineProgress = OnlineProgress(app, resolved, id)
+                onlineCenter.setProgress(OnlineProgress(app, resolved, id))
             }
         }
     }
@@ -1580,14 +1337,14 @@ fun MainScaffold(
     LaunchedEffect(configPackage, settings.softwareSource) {
         if (configPackage.isNotBlank() && configPackage.contains('.')) {
             if (onlineApp?.packageName != configPackage) {
-                onlineApp = null
-                onlinePrompt = null
-                onlineCapsule = OnlineCapsuleState.HIDDEN
-                onlineTargetPending = configTarget?.target
+                onlineCenter.setApp(null)
+                onlineCenter.setPrompt(null)
+                onlineCenter.setCapsule(OnlineCapsuleState.HIDDEN)
+                onlineCenter.setTargetPending(configTarget?.target)
                 resolveOnline(configTarget!!.target, showPrompt = false)
             }
         } else {
-            onlineCapsule = OnlineCapsuleState.HIDDEN
+            onlineCenter.setCapsule(OnlineCapsuleState.HIDDEN)
         }
     }
 
@@ -1596,129 +1353,113 @@ fun MainScaffold(
             settings = settings,
             installerLabel = installerLabel,
             onInstallerChange = { packageName ->
-                settingsStore.setInstallerPackage(packageName)
-                settings = settings.copy(installerPackage = packageName)
+                settingsCenter.setInstallerPackage(packageName)
             },
             users = users,
             onInstallUsersChange = { picked ->
-                settingsStore.setInstallUsers(picked)
-                settings = settings.copy(installUsers = picked)
+                settingsCenter.setInstallUsers(picked)
             },
             defaultSignatureName = signatures.firstOrNull { it.id == defaultSignatureId }?.name ?: "XPatch",
             exportLabel = exportTarget?.label ?: settings.exportTreeLabel,
             exportLost = exportChecked && settings.exportTreeUri.isNotBlank() && exportTarget == null,
-            shizukuReady = shizukuReady,
-            shizukuAvailable = shizukuAvailable,
-            onRequestShizuku = {
-                shizukuAvailable = ShizukuBridge.isAvailable()
-                shizukuReady = shizukuAvailable && ShizukuBridge.hasPermission()
-                if (shizukuReady) {
-                    token++
-                } else if (!shizukuAvailable) {
-                    failure = "未检测到 Shizuku。请先安装并启动 Shizuku，或使用「打开方式」自行选择安装器。"
-                } else {
-                    ShizukuBridge.requestPermission { granted ->
-                        shizukuReady = granted
-                        DiagLog.add(if (granted) 1 else 3, 21)
-                        token++
+            shellStatus = shellState.status,
+            onRequestShell = {
+                services.registry.requestPermission { granted ->
+                    if (!granted) {
+                        val state = services.registry.state.value
+                        showToast(
+                            when {
+                                state.status == ShellStatus.NOT_INSTALLED -> "未安装 Shizuku。可在权限管理中前往安装，或使用「打开方式」自行选择安装器。"
+                                !services.registry.managerInstalled -> "Shizuku 未安装在当前用户，请先在主用户打开 XPatch。"
+                                state.available -> "Shizuku 未授权。请在弹出的授权提示中选择允许，或使用「打开方式」自行选择安装器。"
+                                else -> "Shizuku 未运行。请先在后台启动 Shizuku，或使用「打开方式」自行选择安装器。"
+                            },
+                        )
                     }
+                    DiagLog.add(if (granted) 1 else 3, 21)
+                    catalogCenter.refreshUsers()
+                    token++
                 }
             },
-            onRecheckShizuku = {
-                val wasReady = shizukuReady
-                val wasAvailable = shizukuAvailable
-                shizukuAvailable = ShizukuBridge.isAvailable()
-                shizukuReady = shizukuAvailable && ShizukuBridge.hasPermission()
-                if (shizukuReady != wasReady || shizukuAvailable != wasAvailable) {
-                    DiagLog.add(if (shizukuReady) 1 else 3, 21)
+            onRecheckShell = {
+                val before = services.registry.state.value
+                val next = services.registry.refresh()
+                if (next.granted != before.granted || next.available != before.available) {
+                    DiagLog.add(if (next.granted) 1 else 3, 21)
                 }
+                catalogCenter.refreshUsers()
                 token++
             },
             onOpenSignatures = { nav.navigate(Page.Signatures) },
             onOpenUsers = { nav.navigate(Page.Users) },
             onLogLevelChange = {
-                settingsStore.setPatchLogLevel(it)
-                settings = settings.copy(patchLogLevel = it)
+                settingsCenter.setPatchLogLevel(it)
             },
             onSoftwareSourceChange = { source ->
-                settingsStore.setSoftwareSource(source)
-                settings = settings.copy(softwareSource = source)
-                onlinePromptToken++
-                onlineApp = null
-                onlineVersions = emptyList()
-                onlinePrompt = null
-                onlineCapsule = OnlineCapsuleState.HIDDEN
+                settingsCenter.setSoftwareSource(source)
+                onlineCenter.bumpPromptToken()
+                onlineCenter.setApp(null)
+                onlineCenter.setVersions(emptyList())
+                onlineCenter.setPrompt(null)
+                onlineCenter.setCapsule(OnlineCapsuleState.HIDDEN)
             },
             onThemeChange = {
-                settingsStore.setThemeMode(it)
-                settings = settings.copy(themeMode = it)
+                settingsCenter.setThemeMode(it)
                 onThemeModeChange(it)
             },
             onUiStyleChange = {
-                settingsStore.setUiStyle(it)
-                settings = settings.copy(uiStyle = it)
+                settingsCenter.setUiStyle(it)
                 onUiStyleChange(it)
             },
             onThemeColorChange = {
-                settingsStore.setThemeColor(it)
-                settings = settings.copy(themeColor = it)
+                settingsCenter.setThemeColor(it)
                 onThemeColorChange(it)
             },
             onDynamicColorChange = {
-                settingsStore.setDynamicColor(it)
-                settings = settings.copy(dynamicColor = it)
+                settingsCenter.setDynamicColor(it)
                 onDynamicColorChange(it)
             },
             onOledDarkChange = {
-                settingsStore.setOledDark(it)
-                settings = settings.copy(oledDark = it)
+                settingsCenter.setOledDark(it)
                 onOledDarkChange(it)
             },
             onShowSystemChange = {
-                settingsStore.setShowSystemApps(it)
-                settings = settings.copy(showSystemApps = it)
+                settingsCenter.setShowSystemApps(it)
                 token++
             },
             onBottomBarChange = {
-                settingsStore.setBottomBarStyle(it)
-                settings = settings.copy(bottomBarStyle = it)
+                settingsCenter.setBottomBarStyle(it)
             },
             onLiquidGlassLevelChange = {
-                settingsStore.setLiquidGlassLevel(it)
-                settings = settings.copy(liquidGlassLevel = it)
+                settingsCenter.setLiquidGlassLevel(it)
             },
 
             onPickExportDir = { exportDirLauncher.launch(null) },
             onClearExportDir = {
                 val previous = settings.exportTreeUri
-                settingsStore.clearExportTree()
-                settings = settings.copy(exportTreeUri = "", exportTreeLabel = "")
+                settingsCenter.clearExportTree()
                 token++
                 scope.launch(Dispatchers.IO) { exportStore.release(previous) }
             },
             onBackup = { scopes ->
-                pendingBackupScopeKeys = ArrayList(scopes.map { it.key })
+                exportCenter.setPendingBackupScopeKeys(scopes.map { it.key })
                 backupLauncher.launch(backupArchive.defaultFileName())
             },
             onRestoreBackup = {
                 restoreLauncher.launch(arrayOf("application/zip", "application/json", "*/*"))
             },
             onHistoryLimitChange = { limit ->
-                settingsStore.setPatchHistoryLimit(limit)
-                settings = settings.copy(patchHistoryLimit = limit)
-                historyTick++
+                settingsCenter.setPatchHistoryLimit(limit)
+                historyCenter.refresh()
             },
             onDeleteArtifactChange = { delete ->
-                settingsStore.setDeleteArtifactOnRemove(delete)
-                settings = settings.copy(deleteArtifactOnRemove = delete)
+                settingsCenter.setDeleteArtifactOnRemove(delete)
             },
             onSkipDeletePromptChange = { skip ->
-                settingsStore.setSkipArtifactDeletePrompt(skip)
-                settings = settings.copy(skipArtifactDeletePrompt = skip)
+                settingsCenter.setSkipArtifactDeletePrompt(skip)
             },
             onFilePickerModeChange = { mode ->
-                settingsStore.setFilePickerMode(mode)
-                settings = settings.copy(filePickerMode = mode)
+                settingsCenter.setFilePickerMode(mode)
             },
             onOpenDisclaimer = { nav.navigate(Page.Disclaimer) },
             onOpenAbout = { nav.navigate(Page.About) },
@@ -1738,7 +1479,7 @@ fun MainScaffold(
                         if (nav.page !is Page.Home) {
                             MiuixIconButton(onClick = { nav.back() }) {
                                 MiuixIcon(
-                                    imageVector = Icons.Rounded.ArrowBack,
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "返回",
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
@@ -1776,11 +1517,9 @@ fun MainScaffold(
                     },
                     scrollBehavior = m3Behavior,
                     navigationIcon = {
-                        if (nav.page is Page.Home) {
-                            Unit
-                        } else {
+                        if (nav.page !is Page.Home) {
                             IconButton(onClick = { nav.back() }) {
-                                Icon(Icons.Rounded.ArrowBack, contentDescription = "返回")
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                             }
                         }
                     },
@@ -1916,7 +1655,7 @@ fun MainScaffold(
                         viewUser = homeUser,
                         onViewUserChange = { userId ->
                             selectionStore.set(UserSelectionStore.HOME, userId)
-                            homeUser = userId
+                            catalogCenter.setHomeUser(userId)
                         },
                         hidden = homeSplit.hidden,
                         moduleCountOf = { packageName ->
@@ -1939,7 +1678,7 @@ fun MainScaffold(
                         viewUser = moduleUser,
                         onViewUserChange = { userId ->
                             selectionStore.set(UserSelectionStore.MODULES, userId)
-                            moduleUser = userId
+                            catalogCenter.setModuleUser(userId)
                         },
                         onRefresh = {
                             if (!modulesRefreshing) {
@@ -1952,16 +1691,18 @@ fun MainScaffold(
                             nav.navigate(Page.Repo)
                             if (repoModules.isEmpty() && !repoBusy) {
                                 scope.launch {
-                                    repoBusy = true
-                                    repoError = null
+                                    repoCenter.setBusy(true)
+                                    repoCenter.setError(null)
                                     runCatching { repoStore.fetch() }
-                                        .onSuccess { repoModules = it
-                                        DiagLog.add(1, 22)
+                                        .onSuccess {
+                                            repoCenter.setModules(it)
+                                            DiagLog.add(1, 22)
                                         }
-                                        .onFailure { repoError = it.message ?: "仓库获取失败"
-                                        DiagLog.add(3, 22)
-                                    }
-                                    repoBusy = false
+                                        .onFailure {
+                                            repoCenter.setError(it.message ?: "仓库获取失败")
+                                            DiagLog.add(3, 22)
+                                        }
+                                    repoCenter.setBusy(false)
                                 }
                             }
                         },
@@ -1978,17 +1719,22 @@ fun MainScaffold(
                         }
                         LogsScreen(
                         runtime = logsRuntime,
-                        crashes = crashes,
+                        crashes = logsStateHolder.crashes,
+                        crashImportError = logsStateHolder.crashImportError,
                         state = logsState,
                         labelOf = labelOf,
                         users = users,
                         viewUser = logsUser,
                         onViewUserChange = { userId ->
                             selectionStore.set(UserSelectionStore.LOGS, userId)
-                            logsUser = userId
+                            catalogCenter.setLogsUser(userId)
                         },
                         onRefreshRuntime = { loadRuntimeLogs(logsUser) },
-                        onRequestStorage = { openAllFilesSettings(context) },
+                        onRequestStorage = {
+                            PermissionCenter.openSettingsPage(context, PermissionCenter.Id.ALL_FILES) { message ->
+                                if (message != null) showToast(message)
+                            }
+                        },
                         onLoadMoreRuntime = { scope.launch { loadMoreRuntimeLogs() } },
                         onClearRuntime = {
                             val result = runCatching {
@@ -2020,12 +1766,14 @@ fun MainScaffold(
                                 }
                                 if (host) {
                                     val result = runCatching {
-                                        HostCrashImporter(context, logsUser).purge(
+                                        HostCrashImporter(
+                                            context,
+                                            logsUser,
+                                            pfdReader = services.registry.shell::openRead,
+                                        ).purge(
                                             targets = repository.patchedPackageNames(),
-                                            shellReader = if (ShizukuBridge.hasPermission()) {
-                                                HostCrashImporter.ShellReader { command -> ShizukuBridge.exec(command) }
-                                            } else {
-                                                null
+                                            shellReader = services.commands.reader()?.let { reader ->
+                                                HostCrashImporter.ShellReader { command -> reader(command) }
                                             },
                                         )
                                     }.getOrNull()
@@ -2033,10 +1781,10 @@ fun MainScaffold(
                                 }
                                 success
                             }
-                            crashTick++
+                            logsCenter.refreshCrashes(logsUser)
                             ok
                         },
-                        onRefreshCrashes = { crashTick++ },
+                        onRefreshCrashes = { logsCenter.refreshCrashes(logsUser) },
                         onExport = { fileName, text, stream, archive ->
                             pendingExportFileName = fileName
                             pendingLogText = text
@@ -2058,25 +1806,32 @@ fun MainScaffold(
                         listLogFiles = {
                             val targets = repository.patchedPackageNames()
                             withContext(Dispatchers.IO) {
-                                if (ShizukuBridge.hasPermission()) {
+                                val reader = services.commands.reader()
+                                if (reader != null) {
                                     val shell = runCatching {
                                         activeLogStore.listShellFiles(
-                                            reader = { command -> ShizukuBridge.exec(command) },
+                                            reader = reader,
                                             targets = targets,
                                         )
                                     }.getOrDefault(emptyList())
-                                    if (shell.isNotEmpty()) shell
-                                    else runCatching { activeLogStore.listLocalFiles(targets) }.getOrNull()?.first ?: emptyList()
+                                    if (shell.isNotEmpty()) {
+                                        shell
+                                    } else {
+                                        runCatching { activeLogStore.listLocalFiles(targets) }
+                                            .getOrNull()?.first ?: emptyList()
+                                    }
                                 } else {
-                                    runCatching { activeLogStore.listLocalFiles(targets) }.getOrNull()?.first ?: emptyList()
+                                    runCatching { activeLogStore.listLocalFiles(targets) }
+                                        .getOrNull()?.first ?: emptyList()
                                 }
                             }
                         },
                         deleteLogFiles = { paths ->
                             withContext(Dispatchers.IO) {
-                                if (ShizukuBridge.hasPermission()) {
+                                val reader = services.commands.reader()
+                                if (reader != null) {
                                     activeLogStore.deleteViaShell(
-                                        reader = { command -> ShizukuBridge.exec(command) },
+                                        reader = reader,
                                         paths = paths,
                                     )
                                 } else {
@@ -2084,6 +1839,7 @@ fun MainScaffold(
                                 }
                             }
                         },
+                        fullSearchStore = activeLogStore,
                         )
                     }
 
@@ -2101,22 +1857,22 @@ fun MainScaffold(
                     onOpenDownloads = { nav.navigate(Page.RepoDownloads) },
                     onRefresh = {
                         scope.launch {
-                            repoBusy = true
-                            repoError = null
+                            repoCenter.setBusy(true)
+                            repoCenter.setError(null)
                             runCatching { repoStore.fetch() }
-                                .onSuccess { repoModules = it
-                                        }
-                                .onFailure { repoError = it.message ?: "仓库获取失败"
-                                    }
-                            repoBusy = false
+                                .onSuccess { repoCenter.setModules(it) }
+                                .onFailure {
+                                    repoCenter.setError(it.message ?: "仓库获取失败")
+                                }
+                            repoCenter.setBusy(false)
                         }
                     },
                     onOpenDetail = { module ->
                     },
                     onAction = { module ->
                         scope.launch {
-                            repoBusy = true
-                            repoError = null
+                            repoCenter.setBusy(true)
+                            repoCenter.setError(null)
                             runCatching {
                                 val cached = repoStore.cachedApk(module)
                                 if (cached != null) {
@@ -2124,17 +1880,17 @@ fun MainScaffold(
                                 } else {
                                     showToast("开始下载 " + module.name)
                                     DiagLog.add(2, 10)
-                                    repoDownloadPkg = module.packageName
-                                    repoDownloadProgress = 0
-                                    repoDownloadTaskId = DownloadCenter.startModule(context, repoStore, module)
+                                    repoCenter.setDownloadPkg(module.packageName)
+                                    repoCenter.setDownloadProgress(0)
+                                    repoCenter.setDownloadTaskId(DownloadCenter.startModule(context, repoStore, module))
                                 }
                             }.onFailure {
-                                repoError = it.message ?: "下载失败"
+                                repoCenter.setError(it.message ?: "下载失败")
                                 DiagLog.add(3, 10)
                                 showToast("下载失败：" + (it.message ?: "未知错误"))
                             }
-                            busyText = null
-                            repoBusy = false
+                            patchCenter.setBusy(null)
+                            repoCenter.setBusy(false)
                             token++
                         }
                     },
@@ -2172,12 +1928,15 @@ fun MainScaffold(
 
                 is Page.OnlineDownloads -> OriginalsPanel(
                     entries = onlineEntries,
-                    totalSize = onlineStore.cacheSize(),
+                    totalSize = onlineCenter.onlineStore.cacheSize(),
                     onOpen = { entry -> openOriginal(entry) },
                     onDelete = { entry ->
-                        val ok = runCatching { onlineStore.removeDownload(entry.key) }.getOrDefault(false)
-                        onlineDownloadTick++
+                        val ok = runCatching { onlineCenter.onlineStore.removeDownload(entry.key) }.getOrDefault(false)
+                        DiagLog.add(if (ok) 1 else 3, 24)
+                        showToast(if (ok) "已删除" else "删除失败")
+                        onlineCenter.bumpDownloadDone()
                     },
+                    error = onlineState.entriesError,
                 )
 
                 is Page.RepoDetail -> {
@@ -2218,46 +1977,46 @@ fun MainScaffold(
                             showToast("开始下载 " + current.module.name + " v" + version.version)
                             DiagLog.add(2, 10)
                             scope.launch {
-                                repoBusy = true
-                                repoError = null
+                                repoCenter.setBusy(true)
+                                repoCenter.setError(null)
                                 runCatching {
-                                    repoDownloadPkg = current.module.packageName
-                                    repoDownloadProgress = 0
-                                    repoDownloadTaskId = DownloadCenter.startModule(
+                                    repoCenter.setDownloadPkg(current.module.packageName)
+                                    repoCenter.setDownloadProgress(0)
+                                    repoCenter.setDownloadTaskId(DownloadCenter.startModule(
                                         context,
                                         repoStore,
                                         current.module,
                                         version,
-                                    )
+                                    ))
                                 }.onFailure {
-                                    repoError = it.message ?: "下载失败"
+                                    repoCenter.setError(it.message ?: "下载失败")
                                     DiagLog.add(3, 10)
                                     showToast("下载失败：" + (it.message ?: "未知错误"))
                                 }
-                                busyText = null
-                                repoBusy = false
+                                patchCenter.setBusy(null)
+                                repoCenter.setBusy(false)
                                 token++
                             }
                         },
                         onAction = {
                             scope.launch {
-                                repoBusy = true
-                                repoError = null
+                                repoCenter.setBusy(true)
+                                repoCenter.setError(null)
                                 runCatching {
                                     val cached = repoStore.cachedApk(current.module)
                                     if (cached != null) {
                                         nav.navigate(Page.RepoDownloads)
                                     } else {
-                                        repoDownloadPkg = current.module.packageName
-                                        repoDownloadProgress = 0
-                                        repoDownloadTaskId = DownloadCenter.startModule(context, repoStore, current.module)
+                                        repoCenter.setDownloadPkg(current.module.packageName)
+                                        repoCenter.setDownloadProgress(0)
+                                        repoCenter.setDownloadTaskId(DownloadCenter.startModule(context, repoStore, current.module))
                                     }
                                 }.onFailure {
-                                    repoError = it.message ?: "下载失败"
+                                    repoCenter.setError(it.message ?: "下载失败")
                                     DiagLog.add(3, 10)
                                 }
-                                busyText = null
-                                repoBusy = false
+                                patchCenter.setBusy(null)
+                                repoCenter.setBusy(false)
                                 token++
                             }
                         },
@@ -2283,18 +2042,18 @@ fun MainScaffold(
                         state = logDetailState,
                         listState = logDetailList,
                         onCopy = { entry ->
-                            clipboard.setText(AnnotatedString(entry.fullText))
+                            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("XPatch", entry.fullText))) }
                         },
                     )
                 }
 
                 is Page.Picker -> PickerScreen(
-                    apps = patchableApps,
+                    apps = catalogState.patchableApps,
                     query = pickerQuery,
                     onQueryChange = { pickerQuery = it },
                     onPick = { nav.navigate(Page.Config(PatchTarget.Installed(it))) },
                     includeSystem = includeSystem,
-                    onToggleSystem = { includeSystem = it },
+                    onToggleSystem = { catalogCenter.setIncludeSystem(it) },
                 )
 
                 is Page.FileBrowser -> ApkFileBrowserScreen(
@@ -2308,29 +2067,21 @@ fun MainScaffold(
                     signatures = signatures,
                     defaultSignatureId = defaultSignatureId,
                     busy = busyText != null,
-                    forceOverwriteReady = shizukuReady,
-                    forceOverwriteBlockReason = remember(shizukuReady, shizukuAvailable) {
-                        ShizukuInstaller.forceOverwriteBlockReason()
+                    forceOverwriteReady = shellState.granted,
+                    forceOverwriteBlockReason = remember(shellState.granted, shellState.available) {
+                        runCatching { services.registry.refresh() }
+                        SilentInstaller(context, gateways).blockReason()
                     },
                     onForceOverwriteChange = { on ->
-                        settingsStore.setForceOverwrite(on)
-                        settings = settings.copy(forceOverwrite = on)
+                        settingsCenter.setForceOverwrite(on)
                     },
                     onSignatureModeChange = { mode, level ->
-                        settingsStore.setSigMode(mode)
-                        settingsStore.setSignatureBypassLevel(level)
-                        settings = settings.copy(
-                            sigMode = mode,
-                            signatureBypassLevel = level,
-                        )
+                        settingsCenter.setSigMode(mode)
+                        settingsCenter.setSignatureBypassLevel(level)
                     },
                     onObfuscateChange = { obfuscate, keepCrash ->
-                        settingsStore.setInjectObfuscate(obfuscate)
-                        settingsStore.setInjectKeepCrashPermission(keepCrash)
-                        settings = settings.copy(
-                            injectObfuscate = obfuscate,
-                            injectKeepCrashPermission = keepCrash,
-                        )
+                        settingsCenter.setInjectObfuscate(obfuscate)
+                        settingsCenter.setInjectKeepCrashPermission(keepCrash)
                     },
                     findReusable = { options ->
                         val pkg = patchPackageName(current.target)
@@ -2338,26 +2089,25 @@ fun MainScaffold(
                             null
                         } else {
                             val fingerprint = PatchFingerprint.of(patchSourceKey(current.target), options)
-                            historyState.value.records.firstOrNull {
+                            historyState.records.firstOrNull {
                                 it.packageName == pkg && it.fingerprint == fingerprint && it.hasArtifact()
                             }
                         }
                     },
                     onReuse = { record ->
-                        patchLog.clear()
+                        patchCenter.clearLog()
                         appendLog("复用已打包产物：" + record.apkPath)
-                        patchProgress = 100
-                        patchFailure = null
-                        patchRunning = false
-                        result = patchService.outcomeOf(record)
-                        currentRecordId = record.id
+                        patchCenter.setProgress(100)
+                        patchCenter.setPageFailure(null)
+                        patchCenter.setRunning(false)
+                        patchCenter.setResult(patchService.outcomeOf(record))
+                        historyCenter.setCurrentRecordId(record.id)
                     },
                     onStart = { options ->
                         scope.launch { startPatch(current.target, options) }
                     },
                     onPickSignature = { profile ->
-                        signatureStore.setDefaultProfile(profile.id)
-                        defaultSignatureId = profile.id
+                        settingsCenter.setDefaultSignature(profile.id)
                         token++
                     },
                     onlineCapsule = onlineCapsule,
@@ -2365,19 +2115,19 @@ fun MainScaffold(
                     onOnlineCapsuleClick = {
                         when (onlineCapsule) {
                             OnlineCapsuleState.FOUND -> {
-                                onlinePromptToken++
-                                onlineTargetPending = current.target
+                                onlineCenter.bumpPromptToken()
+                                onlineCenter.setTargetPending(current.target)
                                 val app = onlineApp
                                 if (app != null) {
                                     if (onlineVersions.isEmpty()) {
-                                        onlinePrompt = buildOnlinePrompt(app, emptyList(), target = current.target)
+                                        onlineCenter.setPrompt(buildOnlinePrompt(app, emptyList(), target = current.target))
                                         scope.launch {
-                                            val list = runCatching { onlineStore.history(app) }.getOrDefault(emptyList())
-                                            onlineVersions = list
-                                            onlinePrompt = buildOnlinePrompt(app, list, target = current.target)
+                                            val list = runCatching { onlineCenter.onlineStore.history(app) }.getOrDefault(emptyList())
+                                            onlineCenter.setVersions(list)
+                                            onlineCenter.setPrompt(buildOnlinePrompt(app, list, target = current.target))
                                         }
                                     } else {
-                                        onlinePrompt = buildOnlinePrompt(app, onlineVersions, target = current.target)
+                                        onlineCenter.setPrompt(buildOnlinePrompt(app, onlineVersions, target = current.target))
                                     }
                                 }
                             }
@@ -2388,7 +2138,7 @@ fun MainScaffold(
 
                             OnlineCapsuleState.DONE -> {
                                 onlineTargetPending?.let { target ->
-                                    val entry = onlineStore.findAny(patchPackageName(target))
+                                    val entry = onlineCenter.onlineStore.findAny(patchPackageName(target))
                                     if (entry != null) applyOnlineTarget(target, java.io.File(entry.path))
                                 } ?: run { nav.navigate(Page.OnlineDownloads) }
                             }
@@ -2399,13 +2149,13 @@ fun MainScaffold(
                 )
 
                 is Page.PatchHistory -> PatchHistoryScreen(
-                    records = historyState.value.records,
-                    totalSize = historyState.value.totalSize,
+                    records = historyState.records,
+                    totalSize = historyState.totalSize,
                     limit = settings.patchHistoryLimit,
                     refreshing = false,
                     deletePromptRequired = !settings.skipArtifactDeletePrompt,
                     defaultDeleteArtifact = settings.deleteArtifactOnRemove,
-                    onRefresh = { historyTick++ },
+                    onRefresh = { historyCenter.refresh() },
                     onInstall = { record ->
                         installOutcome(patchService.outcomeOf(record))
                     },
@@ -2434,7 +2184,7 @@ fun MainScaffold(
                                         ),
                                     )
                                 }
-                                historyTick++
+                                historyCenter.refresh()
                                 showToast("已导出 " + exported.name)
                             }.onFailure {
                                 showToast("导出失败：" + (it.message ?: "未知错误"))
@@ -2446,7 +2196,7 @@ fun MainScaffold(
                             val removed = withContext(Dispatchers.IO) {
                                 historyStore.removeExport(record.id, ref.path, ref.uri, true)
                             }
-                            historyTick++
+                            historyCenter.refresh()
                             showToast(
                                 when (removed) {
                                     null -> "导出记录已不存在"
@@ -2460,22 +2210,18 @@ fun MainScaffold(
                         scope.launch {
                             withContext(Dispatchers.IO) { historyStore.remove(record.id, deleteArtifact) }
                             if (rememberChoice) {
-                                settingsStore.setDeleteArtifactOnRemove(deleteArtifact)
-                                settingsStore.setSkipArtifactDeletePrompt(true)
-                                settings = settings.copy(
-                                    deleteArtifactOnRemove = deleteArtifact,
-                                    skipArtifactDeletePrompt = true,
-                                )
+                                settingsCenter.setDeleteArtifactOnRemove(deleteArtifact)
+                                settingsCenter.setSkipArtifactDeletePrompt(true)
                             }
-                            if (currentRecordId == record.id) currentRecordId = null
-                            historyTick++
+                            historyCenter.clearCurrentRecordIfMatches(record.id)
+                            historyCenter.refresh()
                             showToast(if (deleteArtifact) "已删除记录与产物" else "已删除记录")
                         }
                     },
                     onClearMissing = {
                         scope.launch {
                             val removed = withContext(Dispatchers.IO) { historyStore.clearMissing() }
-                            historyTick++
+                            historyCenter.refresh()
                             showToast(if (removed > 0) "已清理 " + removed + " 条无效记录" else "没有需要清理的记录")
                         }
                     },
@@ -2486,13 +2232,15 @@ fun MainScaffold(
                     originalsContent = {
                         OriginalsPanel(
                             entries = onlineEntries,
-                            totalSize = onlineStore.cacheSize(),
+                            totalSize = onlineCenter.onlineStore.cacheSize(),
                             onOpen = { entry -> openOriginal(entry) },
                             onDelete = { entry ->
-                                val ok = runCatching { onlineStore.removeDownload(entry.key) }.getOrDefault(false)
+                                val ok = runCatching { onlineCenter.onlineStore.removeDownload(entry.key) }.getOrDefault(false)
                                 DiagLog.add(if (ok) 1 else 3, 11)
-                                onlineDownloadTick++
+                                showToast(if (ok) "已删除" else "删除失败")
+                                onlineCenter.bumpDownloadDone()
                             },
+                            error = onlineState.entriesError,
                         )
                     },
                 )
@@ -2501,13 +2249,11 @@ fun MainScaffold(
                     profiles = signatures,
                     defaultId = defaultSignatureId,
                     onSelect = { profile ->
-                        signatureStore.setDefaultProfile(profile.id)
-                        defaultSignatureId = profile.id
+                        settingsCenter.setDefaultSignature(profile.id)
                     },
                     onDelete = { profile ->
                         signatureStore.deleteCustom(profile.id)
-                        signatures = signatureStore.allProfiles()
-                        defaultSignatureId = signatureStore.defaultProfileId()
+                        settingsCenter.reloadSignatures()
                     },
                     onOpenPicker = { },
                 )
@@ -2516,20 +2262,21 @@ fun MainScaffold(
                 is Page.Users -> UsersScreen(
                     users = users,
                     installedIn = usersInstalledIn,
+                    channelLabel = UserDirectory.channelLabel(shellState),
                     onInstallManager = { userId ->
                         scope.launch {
-                            busyText = "正在安装管理器…"
+                            patchCenter.setBusy("正在安装管理器…")
                             val installed = withContext(Dispatchers.IO) {
-                                ShizukuInstaller.installExisting(context.packageName, userId)
+                                SilentInstaller(context, gateways).installExisting(context.packageName, userId)
                             }
-                            busyText = null
+                            patchCenter.setBusy(null)
                             if (installed) {
-                                UserPackages.invalidate()
+                                services.userPackages.invalidate()
                                 DiagLog.add(1, 13)
                             } else {
                                 DiagLog.add(3, 13)
                             }
-                            usersInstalledIn = withContext(Dispatchers.IO) { probeManagerUsers(users) }
+                            catalogCenter.refreshUsers()
                             token++
                         }
                     },
@@ -2552,10 +2299,10 @@ fun MainScaffold(
                         viewUser = scopeUser,
                         onViewUserChange = { userId ->
                             selectionStore.set(UserSelectionStore.MODULES, userId)
-                            moduleUser = userId
+                            catalogCenter.setModuleUser(userId)
                         },
                         scopeOf = {
-                            ScopeStore(context, scopeUser).appsOfModuleFor(current.module.packageName)
+                            services.scopeStoreOf(scopeUser).appsOfModuleFor(current.module.packageName)
                         },
                         onToggle = { app, inScope ->
                             setScopeFor(current.module.packageName, app.packageName, inScope, scopeUser)
@@ -2578,6 +2325,7 @@ fun MainScaffold(
                     modules = modules,
                     users = users,
                     viewUser = scopeUser,
+                    dexoptBlockReason = services.commands.dexoptBlockReason(scopeUser),
                     apiOf = remember(token, current.app.packageName, scopeUser) {
                         val store = ModuleApiStore(context, scopeUser)
                         val lookup: (ModuleInfo) -> Int = { module ->
@@ -2600,45 +2348,58 @@ fun MainScaffold(
                     },
                     onLaunch = {
                         scope.launch {
-                            val hasEntry = scopeUser == UserDirectory.currentUserId() && runCatching {
-                                context.packageManager.getLaunchIntentForPackage(current.app.packageName) != null
-                            }.getOrDefault(false)
                             val ok = withContext(Dispatchers.IO) {
-                                runCatching { ShizukuBridge.launch(context, current.app.packageName, scopeUser) }
-                                    .getOrDefault(false)
+                                services.commands.launch(current.app.packageName, scopeUser)
                             }
                             DiagLog.add(if (ok) 1 else 3, 14)
+                            if (!ok) showToast("无法启动该应用，请确认应用已安装")
                             token++
                         }
                     },
                     onForceStop = {
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) {
-                                runCatching { ShizukuBridge.forceStop(current.app.packageName, scopeUser) }
-                                    .getOrDefault(false)
+                        services.registry.ensureReady { ready ->
+                            if (!ready) {
+                                services.commands.openAppDetails(current.app.packageName)
+                                showToast("Shizuku 不可用，请在系统设置中强制停止该应用")
+                                return@ensureReady
                             }
-                            DiagLog.add(if (ok) 1 else 3, 15)
-                            token++
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    services.commands.forceStop(current.app.packageName, scopeUser)
+                                }
+                                DiagLog.add(if (ok) 1 else 3, 15)
+                                if (!ok) showToast("强制停止失败，请在系统设置中操作")
+                                token++
+                            }
                         }
                     },
                     onRestart = {
-                        scope.launch {
-                            DiagLog.add(2, 16)
-                            val ok = withContext(Dispatchers.IO) {
-                                runCatching { ShizukuBridge.restart(context, current.app.packageName, scopeUser) }
-                                    .getOrDefault(false)
+                        services.registry.ensureReady { ready ->
+                            if (!ready) {
+                                services.commands.openAppDetails(current.app.packageName)
+                                showToast("Shizuku 不可用，请在系统设置中手动重启该应用")
+                                return@ensureReady
                             }
-                            DiagLog.add(if (ok) 1 else 3, 16)
-                            token++
+                            scope.launch {
+                                DiagLog.add(2, 16)
+                                val ok = withContext(Dispatchers.IO) {
+                                    services.commands.restart(current.app.packageName, scopeUser)
+                                }
+                                DiagLog.add(if (ok) 1 else 3, 16)
+                                if (!ok) showToast("重启失败，请在系统设置中操作")
+                                token++
+                            }
                         }
                     },
                     onDexopt = {
-                        if (!ShizukuBridge.isAvailable() || !ShizukuBridge.hasPermission()) {
-                            failure = "优化启动速度需要 Shizuku。请先安装并授权 Shizuku 后重试。"
-                        } else {
+                        services.registry.ensureReady { ready ->
+                            if (!ready) {
+                                patchCenter.setPageFailure("优化启动速度需要 Shizuku。请先安装并授权 Shizuku 后重试。")
+                                return@ensureReady
+                            }
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) {
-                                    ShizukuBridge.dexopt(current.app.packageName)
+                                    services.commands.dexopt(current.app.packageName)
                                 }
                                 DiagLog.add(if (ok) 1 else 3, 17)
                                 showToast(
@@ -2649,7 +2410,7 @@ fun MainScaffold(
                             }
                         }
                     },
-                    onAppInfo = { ShizukuBridge.openAppDetails(context, current.app.packageName) },
+                    onAppInfo = { services.commands.openAppDetails(current.app.packageName) },
                     onViewLogs = { nav.openLogs() },
                     onUpdateCore = { nav.navigate(Page.Config(PatchTarget.Installed(current.app))) },
                     meta = remember(current.app.packageName, token) {
@@ -2666,7 +2427,7 @@ fun MainScaffold(
                         }.getOrNull()
                     },
                     inScope = { module ->
-                        ScopeStore(context, scopeUser).modulesOf(current.app.packageName)
+                        services.scopeStoreOf(scopeUser).modulesOf(current.app.packageName)
                             .contains(module.packageName)
                     },
                     onOpenModule = { module ->
@@ -2695,9 +2456,9 @@ fun MainScaffold(
                 is Page.ModuleDetail -> ModuleDetailScreen(
                     module = current.module,
                     appLabel = current.app.label,
-                    checked = ScopeStore(context, homeUser).modulesOf(current.app.packageName)
+                    checked = services.scopeStoreOf(homeUser).modulesOf(current.app.packageName)
                         .contains(current.module.packageName),
-                    scopeCount = ScopeStore(context, homeUser).countApps(current.module.packageName),
+                    scopeCount = services.scopeStoreOf(homeUser).countApps(current.module.packageName),
                     onToggle = { inScope ->
                         setScopeFor(current.module.packageName, current.app.packageName, inScope, homeUser)
                         RestartCenter.request(
@@ -2723,9 +2484,9 @@ fun MainScaffold(
             title = notice.first,
             message = notice.second,
             rawError = notice.third,
-            onDismiss = { onlineNotice = null },
+            onDismiss = { onlineCenter.setNotice(null)},
             onRetry = {
-                onlineNotice = null
+                onlineCenter.setNotice(null)
                 val target = configTarget?.target ?: onlineTargetPending
                 if (target != null) resolveOnline(target, showPrompt = true, reportFailure = true)
             },
@@ -2737,14 +2498,13 @@ fun MainScaffold(
             cached = onlineEntries,
             source = settings.softwareSource,
             onSourceChange = { source ->
-                settingsStore.setSoftwareSource(source)
-                settings = settings.copy(softwareSource = source)
+                settingsCenter.setSoftwareSource(source)
                 reloadOnlinePrompt(prompt.app, onlineTargetPending ?: configTarget?.target, source)
             },
             onRetry = {
                 reloadOnlinePrompt(prompt.app, onlineTargetPending ?: configTarget?.target, settings.softwareSource)
             },
-            onDismiss = { onlinePromptToken++; onlinePrompt = null },
+            onDismiss = { onlineCenter.bumpPromptToken(); onlineCenter.setPrompt(null) },
             onUse = { version, onlyDownload -> useOnlineVersion(version, onlyDownload) },
         )
     }
@@ -2752,32 +2512,32 @@ fun MainScaffold(
         OnlineProgressDialog(
             progress = progress,
             task = downloadTasks[progress.taskId],
-            onHide = { onlineProgress = null },
+            onHide = { onlineCenter.setProgress(null)},
             onCancel = {
                 DownloadCenter.cancel(progress.taskId)
-                onlineProgress = null
+                onlineCenter.setProgress(null)
             },
             onRetry = {
                 val saved = onlineVersionsById[progress.taskId]
                 if (saved != null) {
-                    val id = DownloadCenter.startOnline(context, onlineStore, saved.first, saved.second)
+                    val id = DownloadCenter.startOnline(context, onlineCenter.onlineStore, saved.first, saved.second)
                     onlineVersionsById[id] = saved
-                    onlineProgress = OnlineProgress(saved.first, saved.second, id)
+                    onlineCenter.setProgress(OnlineProgress(saved.first, saved.second, id))
                 } else {
-                    onlineProgress = null
+                    onlineCenter.setProgress(null)
                 }
             },
             onFailedLink = { url ->
-                onlineFailedUrl = url
-                onlineFailedDetailUrl = progress.version.detailUrl
+                onlineCenter.setFailedUrl(url)
+                onlineCenter.setFailedDetailUrl(progress.version.detailUrl)
             },
             onDone = {
-                onlineProgress = null
+                onlineCenter.setProgress(null)
                 val version = onlineVersionsById[progress.taskId]?.second
                 if (version != null && !onlineUseOnlyDownload) {
                     onlineTargetPending?.let { target ->
-                        onlineStore.cachedApk(version.packageName, version.versionCode)?.let { file ->
-                            onlineTargetPending = null
+                        onlineCenter.onlineStore.cachedApk(version.packageName, version.versionCode)?.let { file ->
+                            onlineCenter.setTargetPending(null)
                             applyOnlineTarget(target, file)
                         }
                     }
@@ -2789,7 +2549,7 @@ fun MainScaffold(
         OnlineFailedLinkDialog(
             url = url,
             detailUrl = onlineFailedDetailUrl,
-            onDismiss = { onlineFailedUrl = null },
+            onDismiss = { onlineCenter.setFailedUrl(null)},
         )
     }
     startupUpdate?.let { release ->
@@ -2897,7 +2657,7 @@ fun MainScaffold(
                                     ),
                                 )
                             }
-                            historyTick++
+                            historyCenter.refresh()
                         }
                         appendLog("已导出到 " + exported.path)
                         showToast("已导出 " + exported.name)
@@ -2918,25 +2678,25 @@ fun MainScaffold(
                 } else {
                     showToast("没有可分享安装包的应用")
                 }
-                result = null
-                patchLog.clear()
+                patchCenter.setResult(null)
+                patchCenter.clearLog()
             },
             onInstall = {
                 val outcome = result ?: return@PatchProgressDialog
                 if (users.size > 1 && outcome.installUsers.isEmpty()) {
-                    pendingInstallUsers = setOf(UserDirectory.currentUserId())
-                    result = null
-                    patchLog.clear()
+                    patchCenter.setPendingInstallUsers(setOf(UserDirectory.currentUserId()))
+                    patchCenter.setResult(null)
+                    patchCenter.clearLog()
                     token++
-                    confirmInstall = outcome
+                    patchCenter.setConfirmInstall(outcome)
                 } else {
                     beginInstall(outcome, outcome.installUsers)
                 }
             },
             onDismiss = {
-                result = null
-                patchFailure = null
-                patchLog.clear()
+                patchCenter.setResult(null)
+                patchCenter.setPageFailure(null)
+                patchCenter.clearLog()
             },
         )
     }
@@ -2952,13 +2712,13 @@ fun MainScaffold(
                 DialogAction("安装") {
                     pendingUserInstall = null
                     scope.launch {
-                        busyText = "正在安装…"
+                        patchCenter.setBusy("正在安装…")
                         val ok = withContext(Dispatchers.IO) {
-                            ShizukuInstaller.installExisting(app.packageName, target)
+                            SilentInstaller(context, gateways).installExisting(app.packageName, target)
                         }
-                        busyText = null
-                        UserPackages.invalidate(target)
-                        userRefreshTick++
+                        patchCenter.setBusy(null)
+                        services.userPackages.invalidate(target)
+                        catalogCenter.bumpRefreshTick()
                         requestCatalogRefresh(true, true)
                         DiagLog.add(if (ok) 1 else 3, 20)
                         token++
@@ -2987,15 +2747,14 @@ fun MainScaffold(
     confirmInstall?.let { outcome ->
         XPatchDialog(
             miuix = miuix,
-            onDismiss = { confirmInstall = null },
+            onDismiss = { patchCenter.setConfirmInstall(null) },
             title = "安装到",
             actions = listOf(
-                DialogAction("取消") { confirmInstall = null },
+                DialogAction("取消") { patchCenter.setConfirmInstall(null) },
                 DialogAction("开始安装") {
-                    val target = confirmInstall
                     val picked = pendingInstallUsers
-                    confirmInstall = null
-                    if (target != null) beginInstall(target, picked)
+                    patchCenter.setConfirmInstall(null)
+                    beginInstall(outcome, picked)
                 },
             ),
         ) {
@@ -3009,11 +2768,12 @@ fun MainScaffold(
                 )
                 Spacer(Modifier.height(6.dp))
                 UserTargetRows(users, pendingInstallUsers) { id ->
-                    pendingInstallUsers = if (id in pendingInstallUsers && pendingInstallUsers.size > 1) {
-                        pendingInstallUsers - id
-                    } else {
-                        pendingInstallUsers + id
-                    }
+                    patchCenter.setPendingInstallUsers(if (id in pendingInstallUsers && pendingInstallUsers.size > 1) {
+                            pendingInstallUsers - id
+                        } else {
+                            pendingInstallUsers + id
+                        },
+                    )
                 }
             }
         }
@@ -3025,29 +2785,26 @@ fun MainScaffold(
                 users = users,
                 selected = pendingInstallUsers,
                 onConfirm = { picked ->
-                    showPendingUserDialog = false
-                    pendingInstallUsers = picked
+                    patchCenter.setShowPendingUserDialog(false)
+                    patchCenter.setPendingInstallUsers(picked)
                 },
-                onDismiss = { showPendingUserDialog = false },
+                onDismiss = { patchCenter.setShowPendingUserDialog(false) },
             )
         }
         XPatchDialog(
             miuix = miuix,
-            onDismiss = { pendingInstall = null },
+            onDismiss = { patchCenter.setPendingInstall(null) },
             title = "签名不一致",
             actions = listOf(
-                DialogAction("返回") { pendingInstall = null },
+                DialogAction("返回") { patchCenter.setPendingInstall(null) },
                 DialogAction("卸载原应用", destructive = true) {
                     val target = pendingInstall
-                    pendingInstall = null
-                    pendingUninstall = target
+                    patchCenter.setPendingInstall(null)
+                    patchCenter.setPendingUninstall(target)
                 },
                 DialogAction("继续安装") {
-                    val target = pendingInstall
-                    pendingInstall = null
-                    if (target != null) {
-                        installOutcome(target.copy(installUsers = pendingInstallUsers))
-                    }
+                    patchCenter.setPendingInstall(null)
+                    installOutcome(outcome.copy(installUsers = pendingInstallUsers))
                 },
             ),
         ) {
@@ -3072,7 +2829,7 @@ fun MainScaffold(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { showPendingUserDialog = true },
+                            .clickable { patchCenter.setShowPendingUserDialog(true) },
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
                         Text(
@@ -3089,21 +2846,21 @@ fun MainScaffold(
     pendingUninstall?.let { outcome ->
         XPatchDialog(
             miuix = miuix,
-            onDismiss = { pendingUninstall = null },
+            onDismiss = { patchCenter.setPendingUninstall(null) },
             title = "卸载原应用？",
             actions = listOf(
-                DialogAction("取消") { pendingUninstall = null },
+                DialogAction("取消") { patchCenter.setPendingUninstall(null) },
                 DialogAction("继续卸载", destructive = true) {
-                    uninstallingTarget = outcome
-                    pendingUninstall = null
+                    patchCenter.setUninstallingTarget(outcome)
+                    patchCenter.setPendingUninstall(null)
                     val launched = runCatching {
                         uninstallLauncher.launch(
                             InstallHelper.uninstallIntent(outcome.packageName),
                         )
                     }.isSuccess
                     if (!launched) {
-                        uninstallingTarget = null
-                        failure = "没有可用的卸载界面，请在系统设置中手动卸载 " + outcome.packageName
+                        patchCenter.setUninstallingTarget(null)
+                        patchCenter.setPageFailure("没有可用的卸载界面，请在系统设置中手动卸载 " + outcome.packageName)
                     }
                 },
             ),
@@ -3118,13 +2875,13 @@ fun MainScaffold(
     installBlocked?.let { pending ->
         XPatchDialog(
             miuix = miuix,
-            onDismiss = { installBlocked = null },
+            onDismiss = { patchCenter.setInstallBlocked(null) },
             title = "需要安装权限",
             actions = listOf(
-                DialogAction("返回") { installBlocked = null },
+                DialogAction("返回") { patchCenter.setInstallBlocked(null) },
                 DialogAction("去授权") {
                     InstallHelper.openInstallPermission(context)
-                    installBlocked = null
+                    patchCenter.setInstallBlocked(null)
                 },
             ),
         ) {
@@ -3156,9 +2913,9 @@ fun MainScaffold(
     failure?.let { message ->
         XPatchDialog(
             miuix = miuix,
-            onDismiss = { failure = null },
+            onDismiss = { patchCenter.setPageFailure(null) },
             title = failureTitleOf(message),
-            actions = listOf(DialogAction("知道了") { failure = null }),
+            actions = listOf(DialogAction("知道了") { patchCenter.setPageFailure(null) }),
         ) {
             Text(message, style = MaterialTheme.typography.bodySmall)
         }
@@ -3191,20 +2948,6 @@ private fun failureTitleOf(message: String): String = when {
     "日志" in message -> "日志读取失败"
     "导入" in message || "配置" in message -> "配置导入失败"
     else -> "操作失败"
-}
-
-private fun probeManagerUsers(users: List<io.xpatch.data.XpUser>): Set<Int> {
-    val current = UserDirectory.currentUserId()
-    val result = LinkedHashSet<Int>()
-    users.forEach { user ->
-        if (user.id == current) {
-            result.add(user.id)
-            return@forEach
-        }
-        val listed = UserPackages.packagesOf(user.id) ?: return@forEach
-        if (ManagerPackage in listed) result.add(user.id)
-    }
-    return result
 }
 
 @Suppress("DEPRECATION")
@@ -3287,87 +3030,10 @@ private fun DownloadAction(
     }
 }
 
-private fun openAllFilesSettings(context: android.content.Context) {
-    runCatching {
-        context.startActivity(
-            android.content.Intent(
-                android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                android.net.Uri.parse("package:" + context.packageName),
-            ),
-        )
-    }.onFailure {
-        runCatching {
-            context.startActivity(
-                android.content.Intent(
-                    android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION,
-                ),
-            )
-        }
-    }
-}
-
-private data class HistorySnapshot(
-    val records: List<PatchRecord> = emptyList(),
-    val totalSize: Long = 0L,
-)
-
 private fun patchPackageName(target: PatchTarget): String = when (target) {
     is PatchTarget.Installed -> target.app.packageName
     is PatchTarget.FromFile -> target.packageName.orEmpty()
 }
-
-private fun patchVersionName(target: PatchTarget): String = when (target) {
-    is PatchTarget.Installed -> target.app.versionName
-    is PatchTarget.FromFile -> target.versionName.orEmpty()
-}
-
-private fun patchVersionCode(target: PatchTarget): Long = when (target) {
-    is PatchTarget.Installed -> target.app.versionCode
-    is PatchTarget.FromFile -> target.versionCode ?: 0L
-}
-
-private fun patchSourceKey(target: PatchTarget): String = when (target) {
-    is PatchTarget.Installed -> listOf(
-        "installed",
-        target.app.packageName,
-        target.app.versionCode.toString(),
-        target.app.versionName,
-        target.app.apkPath.orEmpty(),
-    ).joinToString("|")
-
-    is PatchTarget.FromFile -> listOf(
-        "file",
-        target.file.absolutePath,
-        target.file.length().toString(),
-        target.file.lastModified().toString(),
-    ).joinToString("|")
-}
-
-private fun capLogSnapshot(
-    snapshot: RuntimeLogStore.Snapshot,
-): Pair<RuntimeLogStore.Snapshot, Boolean> {
-    var chars = 0L
-    var keep = 0
-    for (entry in snapshot.entries) {
-        val cost = (entry.message.length + entry.detail.length + LOG_ENTRY_OVERHEAD_CHARS).toLong()
-        if (keep >= MAX_LOG_ENTRIES || chars + cost > MAX_LOG_CHARS) break
-        chars += cost
-        keep++
-    }
-    if (keep >= snapshot.entries.size) return snapshot to false
-    return snapshot.copy(
-        entries = snapshot.entries.subList(0, keep).toList(),
-        done = true,
-    ) to true
-}
-
-private const val MAX_LOG_ENTRIES = 20_000
-
-private const val MAX_LOG_CHARS = 16L * 1024 * 1024
-
-private const val LOG_ENTRY_OVERHEAD_CHARS = 160
-
-private const val ManagerPackage = "io.xpatch"
 
 private data class HomeSplit(
     val visible: List<AppInfo>,

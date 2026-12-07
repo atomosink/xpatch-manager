@@ -12,7 +12,7 @@ import androidx.core.content.ContextCompat
 
 object PermissionCenter {
 
-    enum class Kind { RUNTIME, SETTINGS_PAGE, SHIZUKU, DECLARED }
+    enum class Kind { RUNTIME, SETTINGS_PAGE, PRIVILEGED, DECLARED }
 
     enum class Id { STORAGE, ALL_FILES, INSTALL, APP_LIST, USAGE_ACCESS, SHIZUKU }
 
@@ -35,8 +35,8 @@ object PermissionCenter {
 
     fun required(
         context: Context,
-        shizukuAvailable: Boolean = false,
-        shizukuGranted: Boolean = false,
+        shellAvailable: Boolean = false,
+        shellGranted: Boolean = false,
     ): List<Item> = buildList {
         if (storageRuntimeNeeded()) {
             add(
@@ -93,14 +93,14 @@ object PermissionCenter {
         add(
             Item(
                 id = Id.SHIZUKU,
-                title = "Shizuku",
-                reason = if (shizukuAvailable) {
+                title = "提权通道",
+                reason = if (shellAvailable) {
                     "静默安装、启动与停止应用、执行 Dexopt"
                 } else {
-                    "未检测到 Shizuku；将使用系统安装器"
+                    "未检测到提权通道；将使用系统安装器"
                 },
-                granted = shizukuAvailable && shizukuGranted,
-                kind = Kind.SHIZUKU,
+                granted = shellAvailable && shellGranted,
+                kind = Kind.PRIVILEGED,
             ),
         )
     }

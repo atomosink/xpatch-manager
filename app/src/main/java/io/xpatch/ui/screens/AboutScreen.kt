@@ -100,9 +100,10 @@ internal fun AboutScreen(
     val downloadTasks by DownloadCenter.tasks.collectAsState()
     val downloadTask = downloadTaskId?.let { downloadTasks[it] }
     val downloading = downloadTask != null && !downloadTask.done && downloadTask.failed == null
+    val downloadPercent = downloadTask?.percent ?: 0
 
     val appIcon = remember {
-        runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull() as? Drawable
+        runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull()
     }
     val miuix = LocalMiuix.current
     val status = updateShortStatus(checking, updateState)
@@ -239,7 +240,7 @@ internal fun AboutScreen(
                             icon = Icons.Rounded.Download,
                             title = "下载并安装 v" + available.release.version,
                             subtitle = if (downloading) {
-                                "正在下载 " + (downloadTask?.percent ?: 0) + "% · 可在通知中暂停或取消"
+                                "正在下载 " + downloadPercent + "% · 可在通知中暂停或取消"
                             } else {
                                 "共 " + readableSize(available.release.apkSize) + " · 来自 GitHub Releases"
                             },
@@ -280,7 +281,7 @@ internal fun AboutScreen(
                         SettingItem(
                             title = "下载并安装 v" + available.release.version,
                             subtitle = if (downloading) {
-                                "正在下载 " + (downloadTask?.percent ?: 0) + "% · 可在通知中暂停或取消"
+                                "正在下载 " + downloadPercent + "% · 可在通知中暂停或取消"
                             } else {
                                 "共 " + readableSize(available.release.apkSize) + " · 来自 GitHub Releases"
                             },

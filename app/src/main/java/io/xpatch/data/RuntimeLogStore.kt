@@ -3,7 +3,6 @@ package io.xpatch.data
 import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
-import io.xpatch.patch.ShizukuBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -15,9 +14,12 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 class RuntimeLogStore(
-    private var pfdReader: ((String) -> ParcelFileDescriptor?)? = { path -> ShizukuBridge.openRead(path) },
     val userId: Int = UserDirectory.currentUserId(),
+    pfdReader: ((String) -> ParcelFileDescriptor?)? = null,
 ) {
+
+    private val privilegedReader: ((String) -> ParcelFileDescriptor?)? = pfdReader
+
 
     val isCurrentUser: Boolean get() = userId == UserDirectory.currentUserId()
 
@@ -107,7 +109,6 @@ class RuntimeLogStore(
         val headTruncated: Boolean,
         val failures: List<Failure>,
         val readAtMillis: Long,
-        val viaShizuku: Boolean = false,
         val sources: Set<LogSourceKind> = emptySet(),
     ) {
         val totalLoaded: Int get() = entries.size
@@ -309,7 +310,7 @@ class RuntimeLogStore(
     }
 
     private fun <T> withPfd(path: String, block: (FileChannel) -> T): T? {
-        val opener = pfdReader ?: return null
+        val opener = privilegedReader ?: return null
         val descriptor = runCatching { opener(path) }.getOrNull() ?: return null
         val stream = runCatching { FileInputStream(descriptor.fileDescriptor) }.getOrNull()
             ?: run {
@@ -649,7 +650,6 @@ class RuntimeLogStore(
             headTruncated = page.headTruncated,
             failures = page.failures,
             readAtMillis = page.readAtMillis,
-            viaShizuku = files.any { it.viaShell },
             sources = sourcesOf(cursor),
         )
     }
@@ -668,7 +668,6 @@ class RuntimeLogStore(
             headTruncated = page.headTruncated,
             failures = page.failures,
             readAtMillis = page.readAtMillis,
-            viaShizuku = true,
             sources = sourcesOf(cursor),
         )
     }
@@ -690,7 +689,6 @@ class RuntimeLogStore(
             headTruncated = page.headTruncated,
             failures = page.failures,
             readAtMillis = page.readAtMillis,
-            viaShizuku = true,
             sources = sourcesOf(cursor),
         )
     }
