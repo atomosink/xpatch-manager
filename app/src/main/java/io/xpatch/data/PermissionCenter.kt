@@ -22,6 +22,7 @@ object PermissionCenter {
         val reason: String,
         val granted: Boolean,
         val kind: Kind,
+        val shellStatus: ShellStatus? = null,
     )
 
     fun storageRuntimeNeeded(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
@@ -37,6 +38,7 @@ object PermissionCenter {
         context: Context,
         shellAvailable: Boolean = false,
         shellGranted: Boolean = false,
+        shellStatus: ShellStatus? = null,
     ): List<Item> = buildList {
         if (storageRuntimeNeeded()) {
             add(
@@ -93,14 +95,16 @@ object PermissionCenter {
         add(
             Item(
                 id = Id.SHIZUKU,
-                title = "提权通道",
-                reason = if (shellAvailable) {
-                    "静默安装、启动与停止应用、执行 Dexopt"
-                } else {
-                    "未检测到提权通道；将使用系统安装器"
+                title = "Shizuku",
+                reason = when (shellStatus) {
+                    ShellStatus.NOT_INSTALLED -> "未安装 Shizuku；将使用系统安装器"
+                    ShellStatus.NOT_RUNNING -> "Shizuku 未运行；将使用系统安装器"
+                    ShellStatus.NO_PERMISSION -> "Shizuku 未授权；将使用系统安装器"
+                    else -> "静默安装、启动与停止应用、执行 Dexopt"
                 },
                 granted = shellAvailable && shellGranted,
                 kind = Kind.PRIVILEGED,
+                shellStatus = shellStatus,
             ),
         )
     }
@@ -114,41 +118,101 @@ object PermissionCenter {
         else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
 
-    fun openAppDetails(context: Context): Boolean {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.parse("package:" + context.packageName),
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { context.startActivity(intent) }.isSuccess
+    fun openSettingsPage(context: Context, id: Id, onResult: (String?) -> Unit) {
+        val intents = when (id) {
+            Id.ALL_FILES -> listOf(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + context.packageName),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + context.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+
+            Id.INSTALL -> listOf(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + context.packageName),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+
+            Id.USAGE_ACCESS -> listOf(
+                Intent(
+                    Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                    Uri.parse("package:" + context.packageName),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+
+            Id.STORAGE -> emptyList()
+
+            else -> listOf(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + context.packageName),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        if (intents.isEmpty()) {
+            onResult("存储权限请在系统设置中授予，或点击「申请」使用系统弹窗")
+            return
+        }
+        launchSettings(context, intents) { opened ->
+            onResult(if (opened) null else "无法打开系统设置，请手动前往")
+        }
     }
 
-    fun openAllFiles(context: Context): Boolean {
-        val exact = Intent(
-            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-            Uri.parse("package:" + context.packageName),
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { context.startActivity(exact) }.isSuccess) return true
-        val generic = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { context.startActivity(generic) }.isSuccess
+    private fun launchSettings(context: Context, intents: List<Intent>, onResult: (Boolean) -> Unit) {
+        val services = ManagerServices.of(context)
+        val userId = UserDirectory.currentUserId()
+        for (intent in intents) {
+            if (userId == UserDirectory.currentUserId() && runCatching { context.startActivity(intent) }.isSuccess) {
+                onResult(true)
+                return
+            }
+        }
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        var launched = false
+        executor.submit {
+            try {
+                for (intent in intents) {
+                    if (services.commands.openSettingsPage(intent, userId)) {
+                        launched = true
+                        break
+                    }
+                }
+            } finally {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(launched) }
+                executor.shutdown()
+            }
+        }
     }
 
-    fun openInstall(context: Context): Boolean {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:" + context.packageName),
+    fun openShizuku(context: Context): Boolean {
+        val pm = context.packageManager
+        SHIZUKU_PACKAGES.forEach { pkg ->
+            val launch = pm.getLaunchIntentForPackage(pkg)
+            if (launch == null) return@forEach
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(launch) }.isSuccess) return true
+        }
+        val market = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("market://details?id=" + SHIZUKU_PACKAGES.first()),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { context.startActivity(intent) }.isSuccess
+        if (market.resolveActivity(pm) != null && runCatching { context.startActivity(market) }.isSuccess) {
+            return true
+        }
+        val web = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://shizuku.rikka.app/download/"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { context.startActivity(web) }.isSuccess
     }
 
-    fun openUsageAccess(context: Context): Boolean {
-        val direct = Intent(
-            Settings.ACTION_USAGE_ACCESS_SETTINGS,
-            Uri.parse("package:" + context.packageName),
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { context.startActivity(direct) }.isSuccess) return true
-        val list = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { context.startActivity(list) }.isSuccess
-    }
+    val SHIZUKU_PACKAGES = listOf("moe.shizuku.privileged.api", "rikka.shizuku.privileged.api")
 }

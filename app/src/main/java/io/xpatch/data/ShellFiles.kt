@@ -12,19 +12,20 @@ class ShellFiles(
     private val appContext = context.applicationContext
 
     fun readText(path: String, maxBytes: Int): String? {
-        val local = runCatching {
-            val file = File(path)
-            if (!file.isFile) return@runCatching null
-            val bytes = file.readBytes()
-            val sliced = if (bytes.size > maxBytes) {
-                bytes.copyOfRange(bytes.size - maxBytes, bytes.size)
-            } else {
-                bytes
+        val file = File(path)
+        if (file.isFile) {
+            return try {
+                val bytes = file.readBytes()
+                if (bytes.size > maxBytes) {
+                    String(bytes.copyOfRange(bytes.size - maxBytes, bytes.size), Charsets.UTF_8)
+                } else {
+                    String(bytes, Charsets.UTF_8)
+                }
+            } catch (e: java.io.IOException) {
+                throw java.io.IOException("读取文件失败: $path", e)
             }
-            String(sliced, Charsets.UTF_8)
-        }.getOrNull()
-        if (local != null) return local
-        if (!registry.state.value.granted) return null
+        }
+        if (!registry.canExec) return null
         return registry.shell.readText(path, maxBytes)?.takeIf { it.isNotEmpty() }
     }
 
@@ -33,9 +34,19 @@ class ShellFiles(
         if (file.isFile && runCatching { file.readText() }.getOrNull() == content) {
             return true
         }
-        val local = runCatching {
-            file.parentFile?.mkdirs()
-            val tmp = File(file.absolutePath + ".tmp")
+        return try {
+            writeAtomic(file, content)
+            true
+        } catch (e: java.io.IOException) {
+            if (!registry.canExec) throw e
+            writeViaShell(file, content)
+        }
+    }
+
+    private fun writeAtomic(file: File, content: String) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.absolutePath + ".tmp")
+        try {
             val backup = File(file.absolutePath + ".bak")
             tmp.writeText(content)
             if (file.isFile) {
@@ -46,10 +57,9 @@ class ShellFiles(
                 tmp.copyTo(file, overwrite = true)
                 tmp.delete()
             }
+        } finally {
+            if (tmp.isFile) tmp.delete()
         }
-        if (local.isSuccess) return true
-        if (!registry.state.value.granted) return false
-        return writeViaShell(file, content)
     }
 
     fun externalRoot(userId: Int): File =

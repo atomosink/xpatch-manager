@@ -2,6 +2,7 @@ package io.xpatch.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.xpatch.data.DiagLog
 import io.xpatch.data.ManagerServices
 import io.xpatch.data.ManagerRepository
 import io.xpatch.data.UserDirectory
@@ -34,8 +35,20 @@ internal class CatalogCenter(
     private val services: ManagerServices,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(CatalogState())
+    private val selection = services.selectionStore
+
+    private val _state = MutableStateFlow(
+        CatalogState(
+            homeUser = selection.of(io.xpatch.data.UserSelectionStore.HOME),
+            moduleUser = selection.of(io.xpatch.data.UserSelectionStore.MODULES),
+            logsUser = selection.of(io.xpatch.data.UserSelectionStore.LOGS),
+        )
+    )
     val state: StateFlow<CatalogState> = _state.asStateFlow()
+
+    init {
+        refreshUsers()
+    }
 
     fun applyCatalog(loaded: ManagerRepository.RefreshResult) {
         _state.update { previous ->
@@ -77,11 +90,11 @@ internal class CatalogCenter(
     fun refreshUsers() {
         viewModelScope.launch {
             val listed = withContext(Dispatchers.IO) {
-                runCatching { UserDirectory.refresh(services.context, services) }
-                    .getOrDefault(UserDirectory.cached())
+                UserDirectory.refresh(services.context, services)
             }
             val current = UserDirectory.currentUserId()
             val installed = withContext(Dispatchers.IO) { probeManagerUsers(listed) }
+            withContext(Dispatchers.IO) { provisionShizukuManager(installed) }
             _state.update { previous ->
                 previous.copy(
                     users = listed,
@@ -107,5 +120,18 @@ internal class CatalogCenter(
             if (ManagerPackage in listed) result.add(user.id)
         }
         return result
+    }
+
+    private suspend fun provisionShizukuManager(userIds: Set<Int>) {
+        services.registry.refresh()
+        if (!services.commands.canExec) return
+        val managerPackage = services.registry.managerPackage ?: return
+        val current = UserDirectory.currentUserId()
+        userIds.filter { it != current }.forEach { userId ->
+            val ok = services.commands.ensurePackageForUser(managerPackage, userId)
+            if (!ok) {
+                DiagLog.add(3, 25)
+            }
+        }
     }
 }

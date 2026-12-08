@@ -26,6 +26,15 @@ object ShellQuote {
 
 class ShizukuShell : Shell {
 
+    fun setOnBinderChanged(callback: (() -> Unit)?) =
+        ShizukuBridge.setOnBinderChanged(callback)
+
+    val installed: Boolean get() = ShizukuBridge.isInstalled()
+
+    fun installedPackage(): String? = ShizukuBridge.installedPackage()
+
+    val serverRunning: Boolean get() = ShizukuBridge.isServerRunning()
+
     override val available: Boolean get() = ShizukuBridge.isAvailable()
 
     override val granted: Boolean get() = ShizukuBridge.hasPermission()
@@ -39,4 +48,34 @@ class ShizukuShell : Shell {
         ShizukuBridge.readText(path, maxBytes)
 
     override fun openRead(path: String): ParcelFileDescriptor? = ShizukuBridge.openRead(path)
+}
+
+class LocalShell(context: Context) : Shell {
+
+    private val appContext = context.applicationContext
+
+    override val available: Boolean = true
+
+    override val granted: Boolean = true
+
+    override fun requestPermission(onResult: (Boolean) -> Unit) = onResult(true)
+
+    override fun exec(command: String): String? = null
+
+    override fun readText(path: String, maxBytes: Int): String? {
+        val file = File(path)
+        if (!file.isFile) return null
+        val bytes = file.readBytes()
+        return if (bytes.size > maxBytes) {
+            String(bytes.copyOfRange(bytes.size - maxBytes, bytes.size), Charsets.UTF_8)
+        } else {
+            String(bytes, Charsets.UTF_8)
+        }
+    }
+
+    override fun openRead(path: String): ParcelFileDescriptor? {
+        val file = File(path)
+        if (!file.isFile) return null
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
 }

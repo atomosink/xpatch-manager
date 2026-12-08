@@ -51,14 +51,11 @@ object UserDirectory {
         return XpUser(id, "")
     }
 
-    fun reachableShell(services: ManagerServices): Boolean =
-        services.registry.state.value.granted
-
     fun channelLabel(state: ShellState): String =
         when {
-            state.granted -> "当前使用提权通道"
-            state.available -> "提权通道可用但未授权"
-            else -> "未启用提权通道，只能管理当前用户"
+            state.granted -> "当前使用 Shizuku"
+            state.available -> "Shizuku 可用但未授权"
+            else -> "未启用 Shizuku，只能管理当前用户"
         }
 
     private fun readShellUsers(commands: ShellCommands): List<XpUser> {

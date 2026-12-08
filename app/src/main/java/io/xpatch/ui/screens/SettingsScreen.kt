@@ -53,6 +53,7 @@ import io.xpatch.data.ManagerSettings
 import io.xpatch.data.ModuleApiStore
 import io.xpatch.data.PermissionCenter
 import io.xpatch.data.SettingsStore
+import io.xpatch.data.ShellStatus
 import io.xpatch.data.SoftwareSource
 import io.xpatch.data.ThemeColor
 import io.xpatch.data.UiStyle
@@ -88,8 +89,7 @@ internal fun SettingsScreen(
     defaultSignatureName: String,
     exportLabel: String,
     exportLost: Boolean,
-    shellReady: Boolean,
-    shellAvailable: Boolean,
+    shellStatus: io.xpatch.data.ShellStatus,
     onRequestShell: () -> Unit,
     onRecheckShell: () -> Unit,
     onOpenSignatures: () -> Unit,
@@ -287,8 +287,7 @@ internal fun SettingsScreen(
             item {
                 SettingGroup("权限") {
                     ShellSettingsRows(
-                        ready = shellReady,
-                        available = shellAvailable,
+                        status = shellStatus,
                         onRequest = onRequestShell,
                         onRecheck = onRecheckShell,
                     )
@@ -812,6 +811,7 @@ private fun PermissionCenterDialog(onDismiss: () -> Unit) {
             context,
             shellAvailable = channel.available,
             shellGranted = channel.granted,
+            shellStatus = channel.status,
         )
     }
     XPatchDialog(
@@ -820,6 +820,20 @@ private fun PermissionCenterDialog(onDismiss: () -> Unit) {
         actions = listOf(DialogAction("知道了", onClick = onDismiss)),
     ) {
         items.forEach { item ->
+            val actionLabel = if (item.granted) {
+                "已授权"
+            } else {
+                when (item.kind) {
+                    PermissionCenter.Kind.RUNTIME -> "申请"
+                    PermissionCenter.Kind.PRIVILEGED -> "去授权"
+                    else -> "去设置"
+                }
+            }
+            val actionColor = if (item.granted) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.error
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -838,22 +852,11 @@ private fun PermissionCenterDialog(onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (item.granted) {
-                    Text(
-                        "已授权",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else {
-                    TextButton(onClick = { openPermission(context, item) }) {
-                        Text(
-                            when (item.kind) {
-                                PermissionCenter.Kind.RUNTIME -> "申请"
-                                PermissionCenter.Kind.PRIVILEGED -> "去授权"
-                                else -> "去设置"
-                            },
-                        )
-                    }
+                TextButton(
+                    onClick = { if (!item.granted) openPermission(context, item) },
+                    enabled = !item.granted,
+                ) {
+                    Text(actionLabel, style = MaterialTheme.typography.labelMedium, color = actionColor)
                 }
             }
         }
@@ -864,7 +867,13 @@ private fun PermissionCenterDialog(onDismiss: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = { PermissionCenter.openAppDetails(context) }) {
+        TextButton(onClick = {
+            PermissionCenter.openSettingsPage(context, PermissionCenter.Id.APP_LIST) { message ->
+                if (message != null) {
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }) {
             Text("前往系统设置")
         }
     }
@@ -872,22 +881,54 @@ private fun PermissionCenterDialog(onDismiss: () -> Unit) {
 
 private fun openPermission(context: Context, item: PermissionCenter.Item) {
     when (item.kind) {
-        PermissionCenter.Kind.RUNTIME -> PermissionCenter.openAppDetails(context)
-
-        PermissionCenter.Kind.PRIVILEGED -> {
-            val registry = ManagerServices.of(context).registry
-            if (registry.state.value.available) {
-                registry.requestPermission { }
-            } else {
-                Toast.makeText(context, "未检测到提权通道", Toast.LENGTH_SHORT).show()
+        PermissionCenter.Kind.RUNTIME -> {
+            PermissionCenter.openSettingsPage(context, PermissionCenter.Id.STORAGE) { message ->
+                if (message != null) {
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
-        else -> when (item.id) {
-            PermissionCenter.Id.ALL_FILES -> PermissionCenter.openAllFiles(context)
-            PermissionCenter.Id.INSTALL -> PermissionCenter.openInstall(context)
-            PermissionCenter.Id.USAGE_ACCESS -> PermissionCenter.openUsageAccess(context)
-            else -> PermissionCenter.openAppDetails(context)
+        PermissionCenter.Kind.PRIVILEGED -> {
+            val registry = ManagerServices.of(context).registry
+            registry.requestPermission { granted ->
+                if (!granted) {
+                    val state = registry.state.value
+                    when {
+                        state.status == ShellStatus.NOT_INSTALLED -> {
+                            if (!PermissionCenter.openShizuku(context)) {
+                                Toast.makeText(context, "未找到可安装 Shizuku 的应用商店", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+
+                        !registry.managerInstalled -> Toast.makeText(
+                            context,
+                            "Shizuku 未安装在当前用户，请先在主用户打开 XPatch",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+
+                        state.available -> Toast.makeText(
+                            context,
+                            "Shizuku 未授权",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+
+                        else -> Toast.makeText(
+                            context,
+                            "请先启动 Shizuku",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        }
+
+        else -> {
+            PermissionCenter.openSettingsPage(context, item.id) { message ->
+                if (message != null) {
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 }

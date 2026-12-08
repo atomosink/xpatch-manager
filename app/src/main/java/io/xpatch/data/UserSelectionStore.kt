@@ -1,6 +1,7 @@
 package io.xpatch.data
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.SystemClock
 
 class UserSelectionStore(context: Context) {
@@ -28,6 +29,7 @@ class UserSelectionStore(context: Context) {
 
 class UserPackages(
     private val commands: ShellCommands,
+    private val packageManager: PackageManager,
 ) {
 
     private val lock = Any()
@@ -36,7 +38,7 @@ class UserPackages(
     private class Entry(val packages: Set<String>, val at: Long)
 
     fun packagesOf(userId: Int): Set<String>? {
-        if (userId == UserDirectory.currentUserId()) return null
+        if (userId == UserDirectory.currentUserId()) return localPackages()
         synchronized(lock) {
             cache[userId]?.let { entry -> return entry.packages }
         }
@@ -44,20 +46,24 @@ class UserPackages(
     }
 
     fun refresh(userId: Int): Set<String>? {
-        if (userId == UserDirectory.currentUserId()) return null
+        if (userId == UserDirectory.currentUserId()) return localPackages()
         val now = SystemClock.elapsedRealtime()
         val parsed = commands.installedPackages(userId) ?: return null
         synchronized(lock) { cache[userId] = Entry(parsed, now) }
         return parsed
     }
 
+    private fun localPackages(): Set<String> = runCatching {
+        packageManager.getInstalledPackages(0).mapTo(LinkedHashSet()) { it.packageName }
+    }.getOrDefault(emptySet())
+
     fun refreshAll(users: Collection<Int>) {
         synchronized(lock) { cache.clear() }
         users.forEach { refresh(it) }
     }
 
-    fun visibleIn(userId: Int, packages: Collection<String>): Set<String> {
-        val listed = packagesOf(userId) ?: return packages.toSet()
+    fun visibleIn(userId: Int, packages: Collection<String>): Set<String>? {
+        val listed = packagesOf(userId) ?: return null
         return packages.filterTo(LinkedHashSet()) { it in listed }
     }
 
@@ -69,6 +75,6 @@ class UserPackages(
 
     companion object {
         fun of(context: Context, services: ManagerServices = ManagerServices.of(context)): UserPackages =
-            UserPackages(services.commands)
+            UserPackages(services.commands, context.applicationContext.packageManager)
     }
 }

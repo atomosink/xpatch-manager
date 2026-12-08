@@ -1,6 +1,5 @@
 package io.xpatch.ui.screens
 
-import io.xpatch.data.ManagerServices
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,7 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.xpatch.data.ManagerServices
 import io.xpatch.data.PermissionCenter
+import io.xpatch.data.ShellStatus
 import io.xpatch.ui.theme.LocalMiuix
 import io.xpatch.ui.theme.xpShape
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
@@ -70,6 +71,7 @@ internal fun OnboardingScreen(
             context,
             shellAvailable = channel.available,
             shellGranted = channel.granted,
+            shellStatus = channel.status,
         )
     }
     val runtimeLauncher = rememberLauncherForActivityResult(
@@ -86,18 +88,49 @@ internal fun OnboardingScreen(
 
             PermissionCenter.Kind.PRIVILEGED -> {
                 val registry = ManagerServices.of(context).registry
-                if (registry.state.value.available) {
-                    registry.requestPermission { refreshTick++ }
-                } else {
-                    Toast.makeText(context, "未检测到提权通道，可先跳过", Toast.LENGTH_SHORT).show()
+                registry.requestPermission { granted ->
+                    if (!granted) {
+                        val state = registry.state.value
+                        when {
+                            state.status == ShellStatus.NOT_INSTALLED -> {
+                                if (!PermissionCenter.openShizuku(context)) {
+                                    Toast.makeText(
+                                        context,
+                                        "未找到可安装 Shizuku 的应用商店，可先跳过",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+
+                            !registry.managerInstalled -> Toast.makeText(
+                                context,
+                                "Shizuku 未安装在当前用户，请先在主用户打开 XPatch",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+
+                            state.available -> Toast.makeText(
+                                context,
+                                "Shizuku 未授权，可先跳过",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+
+                            else -> Toast.makeText(
+                                context,
+                                "请先启动 Shizuku，可先跳过",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                    refreshTick++
                 }
             }
 
-            else -> when (item.id) {
-                PermissionCenter.Id.ALL_FILES -> PermissionCenter.openAllFiles(context)
-                PermissionCenter.Id.INSTALL -> PermissionCenter.openInstall(context)
-                PermissionCenter.Id.USAGE_ACCESS -> PermissionCenter.openUsageAccess(context)
-                else -> PermissionCenter.openAppDetails(context)
+            else -> {
+                PermissionCenter.openSettingsPage(context, item.id) { message ->
+                    if (message != null) {
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }

@@ -26,14 +26,15 @@ class SilentInstaller(
         packageName: String,
         users: Collection<Int> = emptyList(),
     ): Result = withContext(Dispatchers.IO) {
-        if (!services.registry.state.value.granted) return@withContext Result.Unavailable
-        if (!services.registry.state.value.granted) {
+        services.registry.refresh()
+        if (!services.registry.state.value.available) return@withContext Result.Unavailable
+        if (!services.registry.canExec) {
             val granted = requestPermission()
-            if (!granted) return@withContext Result.Failure("提权通道未授权，将使用系统安装器")
+            if (!granted) return@withContext Result.Failure("Shizuku 未授权，将使用系统安装器")
         }
         val targets = resolveTargets(users)
         val source = readableByShell(apk)
-            ?: return@withContext Result.Failure("提权通道无法读取安装包，将使用系统安装器")
+            ?: return@withContext Result.Failure("Shizuku 无法读取安装包，将使用系统安装器")
         val failures = ArrayList<String>()
         val installed = ArrayList<Int>()
         targets.forEach { userId ->
@@ -60,42 +61,52 @@ class SilentInstaller(
         apk: File,
         packageName: String,
     ): Result = withContext(Dispatchers.IO) {
-        if (!services.registry.state.value.granted) return@withContext Result.Unavailable
-        if (!services.registry.state.value.granted) {
+        services.registry.refresh()
+        if (!services.registry.state.value.available) return@withContext Result.Unavailable
+        if (!services.registry.canExec) {
             val granted = requestPermission()
-            if (!granted) return@withContext Result.Failure("提权通道未授权，无法强行覆盖安装")
+            if (!granted) return@withContext Result.Failure("Shizuku 未授权，无法强行覆盖安装")
         }
         val source = readableByShell(apk)
-            ?: return@withContext Result.Failure("提权通道无法读取安装包")
+            ?: return@withContext Result.Failure("Shizuku 无法读取安装包")
 
-        val wasInstalled = installedForCurrentUser(packageName)
-        if (wasInstalled != false) {
-            val uninstallOutput = services.commands.exec(
-                "pm uninstall -k --user current " + ShellQuote.quote(packageName),
-            )
-            if (installedForCurrentUser(packageName) == true) {
+        try {
+            val wasInstalled = installedForCurrentUser(packageName)
+            if (wasInstalled == null) {
                 return@withContext Result.Failure(
-                    "无法卸载 $packageName，强行覆盖安装已中止：" + failureDetail(uninstallOutput),
+                    "无法确认 $packageName 是否已安装，强行覆盖安装已中止",
                 )
             }
-        }
+            if (wasInstalled) {
+                val uninstallOutput = services.commands.exec(
+                    "pm uninstall -k --user " + UserDirectory.currentUserId() + " " + ShellQuote.quote(packageName),
+                )
+                if (installedForCurrentUser(packageName) == true) {
+                    return@withContext Result.Failure(
+                        "无法卸载 $packageName，强行覆盖安装已中止：" + failureDetail(uninstallOutput),
+                    )
+                }
+            }
 
-        val output = services.commands.exec(
-            "pm install -r -t -d --user current " + ShellQuote.quote(source.absolutePath),
-        )
-        cleanupStaged(source)
-        when {
-            output == null -> Result.Failure("强行覆盖安装无响应")
-            output.contains("Success") ->
-                Result.Success("已强行覆盖安装 $packageName，应用数据已保留")
-
-            else -> Result.Failure(
-                if (wasInstalled == true) {
-                    "原应用已卸载（数据保留），但重装失败：" + failureDetail(output)
-                } else {
-                    "强行覆盖安装失败：" + failureDetail(output)
-                },
+            val output = services.commands.exec(
+                "pm install -r -t -d --user " + UserDirectory.currentUserId() + " " +
+                    ShellQuote.quote(source.absolutePath),
             )
+            when {
+                output == null -> Result.Failure("强行覆盖安装无响应")
+                output.contains("Success") ->
+                    Result.Success("已强行覆盖安装 $packageName，应用数据已保留")
+
+                else -> Result.Failure(
+                    if (wasInstalled) {
+                        "原应用已卸载（数据保留），但重装失败：" + failureDetail(output)
+                    } else {
+                        "强行覆盖安装失败：" + failureDetail(output)
+                    },
+                )
+            }
+        } finally {
+            cleanupStaged(source)
         }
     }
 
@@ -106,16 +117,11 @@ class SilentInstaller(
         output != null && (output.contains("installed for user") || output.contains("Success"))
     }.getOrDefault(false)
 
-    fun ensureExisting(packageName: String, users: Collection<Int>): Set<Int> =
-        users.filterTo(LinkedHashSet()) { installExisting(packageName, it) }
-
-    fun ready(): Boolean = services.registry.state.value.granted
-
     fun blockReason(): String {
         val state = services.registry.state.value
         return when {
-            !state.available -> "未检测到提权通道，请先安装并启动 Shizuku"
-            !state.granted -> "提权通道未授权，请先在权限管理中授权"
+            !state.available -> "未检测到 Shizuku，请先安装并启动 Shizuku"
+            !state.granted -> "Shizuku 未授权，请先在权限管理中授权"
             else -> ""
         }
     }
@@ -133,9 +139,9 @@ class SilentInstaller(
 
     private fun successMessage(packageName: String, users: List<Int>): String =
         if (users.size == 1 && users.first() == UserDirectory.currentUserId()) {
-            "已静默安装 $packageName"
+            "已通过 Shizuku 静默安装 $packageName"
         } else {
-            "已静默安装 $packageName 到 " + users.joinToString("、") { describeUser(it) }
+            "已通过 Shizuku 静默安装 $packageName 到 " + users.joinToString("、") { describeUser(it) }
         }
 
     private fun readableByShell(apk: File): File? {
@@ -158,9 +164,13 @@ class SilentInstaller(
     }
 
     private fun installedForCurrentUser(packageName: String): Boolean? {
-        val listed = services.commands.exec("pm list packages --user current " + ShellQuote.quote(packageName))
+        val listed = services.commands.exec(
+            "pm list packages --user " + UserDirectory.currentUserId() + " " + ShellQuote.quote(packageName),
+        )
             ?: return null
-        return listed.contains(packageName)
+        return listed.lineSequence()
+            .map { it.trim().removePrefix("package:").trim() }
+            .any { it == packageName }
     }
 
     private fun failureDetail(output: String?): String {

@@ -1,11 +1,9 @@
 package io.xpatch
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,6 +18,7 @@ import androidx.compose.runtime.setValue
 import io.xpatch.data.CrashStore
 import io.xpatch.data.DiagLog
 import io.xpatch.data.ExitInfoCollector
+import io.xpatch.data.PermissionCenter
 import io.xpatch.data.ScopeFileWriter
 import io.xpatch.data.SettingsStore
 import io.xpatch.data.ThemeColor
@@ -32,6 +31,7 @@ import io.xpatch.ui.theme.XPatchTheme
 class MainActivity : ComponentActivity() {
 
     private var storageGranted by mutableStateOf(true)
+    private var onboardingDone by mutableStateOf(false)
     private var onlineTaskRequest by mutableIntStateOf(-1)
 
     private var scopeSyncThread: Thread? = null
@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
         val settingsStore = SettingsStore(this)
         val initialSettings = settingsStore.load()
+        onboardingDone = initialSettings.onboardingDone
         setContent {
             var themeMode by remember { mutableIntStateOf(initialSettings.themeMode) }
             var uiStyle by remember { mutableStateOf(initialSettings.uiStyle) }
@@ -93,12 +94,15 @@ class MainActivity : ComponentActivity() {
                     onOledDarkChange = { enabled ->
                         oledDark = enabled
                     },
+                    onOnboardingDone = { onboardingDone = true },
                 )
-                StorageAccessGate(
-                    granted = { storageGranted },
-                    onOpenSettings = { openAllFilesSettings() },
-                    onDismiss = { storageGranted = true },
-                )
+                if (onboardingDone) {
+                    StorageAccessGate(
+                        granted = { storageGranted },
+                        onOpenSettings = { openAllFilesSettings() },
+                        onDismiss = { storageGranted = true },
+                    )
+                }
             }
         }
     }
@@ -138,15 +142,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openAllFilesSettings() {
-        runCatching {
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:$packageName"),
-                ),
-            )
-        }.onFailure {
-            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+        PermissionCenter.openSettingsPage(this, PermissionCenter.Id.ALL_FILES) { message ->
+            if (message != null) {
+                android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }

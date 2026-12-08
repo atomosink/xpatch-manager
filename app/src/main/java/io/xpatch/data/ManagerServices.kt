@@ -2,14 +2,17 @@ package io.xpatch.data
 
 import android.content.Context
 import io.xpatch.patch.PatchService
-import io.xpatch.patch.ProcessKeepAlive
 import io.xpatch.patch.SilentInstaller
 
-class ManagerServices(context: Context) {
+class ManagerServices(appContext: Context) {
 
-    val context: Context = context.applicationContext
+    val context: Context = appContext.applicationContext
 
-    val registry: ShellRegistry = ShellRegistry()
+    init {
+        io.xpatch.patch.ShizukuBridge.init(context)
+    }
+
+    val registry: ShellRegistry = ShellRegistry(context)
 
     val files: ShellFiles = ShellFiles(context, registry)
 
@@ -33,17 +36,16 @@ class ManagerServices(context: Context) {
 
     val selectionStore: UserSelectionStore = UserSelectionStore(context)
 
-    val userPackages: UserPackages = UserPackages(commands)
+    val userPackages: UserPackages = UserPackages(commands, context.packageManager)
 
     val scopeWriter: ScopeFileWriter = ScopeFileWriter(context, this)
 
     val installer: SilentInstaller = SilentInstaller(context, this)
 
-    val keepAlive: ProcessKeepAlive = ProcessKeepAlive(context, this)
-
     fun scopeStoreOf(userId: Int): ScopeStore = ScopeStore(context, userId)
 
     companion object {
+        @Volatile
         private var shared: ManagerServices? = null
 
         fun of(context: Context): ManagerServices {
