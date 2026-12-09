@@ -43,12 +43,7 @@ class ShellFiles(
         file.parentFile?.mkdirs()
         val tmp = File(file.absolutePath + ".tmp")
         try {
-            val backup = File(file.absolutePath + ".bak")
             tmp.writeText(content)
-            if (file.isFile) {
-                backup.delete()
-                file.copyTo(backup, overwrite = true)
-            }
             if (!tmp.renameTo(file)) {
                 tmp.copyTo(file, overwrite = true)
                 tmp.delete()

@@ -142,7 +142,6 @@ class ScopeFileWriter(
 
     private companion object {
         const val CONFIG_DIR = "XPatch"
-        const val MAX_READ_BYTES = 1 shl 20
         val SYNC_LOCKS = HashMap<String, Any>()
     }
 }
