@@ -175,11 +175,14 @@ class RuntimeLogStore(
         val entries = ArrayList<Entry>(budget / 128)
         var truncated = cursor.truncated
 
-        for (file in pending) {
-            val slice = runCatching { readSlice(file, budget) }.getOrElse { error ->
-                addFailure(cursor.failures, file.path, reasonOf(error))
-                null
-            } ?: continue
+        val results = IoPool.map(pending) { file -> readSlice(file, budget) }
+        for (result in results) {
+            val file = result.item
+            if (!result.ok) {
+                addFailure(cursor.failures, file.path, reasonOf(result.error ?: RuntimeException("未知错误")))
+                continue
+            }
+            val slice = result.value ?: continue
             entries += slice.entries
             truncated = truncated || slice.truncated
             if (slice.bytesRead > 0) file.cursor -= slice.bytesRead

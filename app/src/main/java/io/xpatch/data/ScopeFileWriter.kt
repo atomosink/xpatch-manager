@@ -46,13 +46,17 @@ class ScopeFileWriter(
         val all = LinkedHashSet(targets)
         val stores = userIds.distinct().map { ScopeStore(context, it) }
         stores.forEach { store -> all.addAll(store.exportAll().values.flatten()) }
-        val results = stores.flatMap { store ->
-            all.map { target -> sync(target, store.userId) }
+        val pairs = stores.flatMap { store ->
+            all.map { target -> target to store.userId }
         }
-        results.filter { !it.ok }.forEach { result ->
-            runCatching { onEvent(result.failureText ?: result.appPackage) }
+        val results = IoPool.map(pairs) { (target, userId) -> sync(target, userId) }
+        val failed = results.filter { !it.ok }
+        failed.forEach { result ->
+            val text = result.value?.failureText
+                ?: "作用域同步异常：${result.error?.message ?: "未知错误"}"
+            runCatching { onEvent(text) }
         }
-        return results.count { !it.ok }
+        return failed.size
     }
 
     fun sync(appPackage: String, userId: Int = UserDirectory.currentUserId()): Result =

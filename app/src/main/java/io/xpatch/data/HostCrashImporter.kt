@@ -74,38 +74,47 @@ class HostCrashImporter(
             collectExternalLocal(targets, candidates)
         }
 
-        for (candidate in candidates) {
+        val pending = ArrayList<Pair<Candidate, File>>()
+        candidates.forEach { candidate ->
             val destDir = File(hostRoot(), candidate.packageName + File.separator + userId.toString())
             if (!destDir.isDirectory && !runCatching { destDir.mkdirs() }.getOrDefault(false)) {
                 addFailure(failures, candidate.path, "无法创建导入目录")
-                continue
+                return@forEach
             }
-            val fileName = candidate.path.substringAfterLast('/')
-            val dest = File(destDir, fileName)
-            val record = ImportedCrash(
-                path = dest.path,
-                sourcePath = candidate.path,
-                source = candidate.source,
-                packageName = candidate.packageName,
-                fileName = fileName,
-                timeMillis = fileName.substringBefore('-').toLongOrNull() ?: 0L,
-            )
+            val dest = File(destDir, candidate.path.substringAfterLast('/'))
             if (dest.exists()) {
-                existing += record
-                continue
+                existing += recordOf(candidate, dest)
+                return@forEach
             }
-            val bytes = readBytes(candidate.path)
-            if (bytes == null) {
+            pending += candidate to dest
+        }
+
+        val readResults = IoPool.map(pending) { (candidate, _) -> readBytes(candidate.path) }
+        readResults.forEach { result ->
+            val (candidate, dest) = result.item
+            if (!result.ok || result.value == null) {
                 addFailure(failures, candidate.path, "读取失败")
-                continue
+                return@forEach
             }
-            if (runCatching { dest.writeBytes(bytes) }.isFailure) {
+            if (runCatching { dest.writeBytes(result.value) }.isFailure) {
                 addFailure(failures, candidate.path, "写入失败")
-                continue
+                return@forEach
             }
-            imported += record
+            imported += recordOf(candidate, dest)
         }
         ScanResult(imported.toList(), existing.toList(), failures.toList())
+    }
+
+    private fun recordOf(candidate: Candidate, dest: File): ImportedCrash {
+        val fileName = dest.name
+        return ImportedCrash(
+            path = dest.path,
+            sourcePath = candidate.path,
+            source = candidate.source,
+            packageName = candidate.packageName,
+            fileName = fileName,
+            timeMillis = fileName.substringBefore('-').toLongOrNull() ?: 0L,
+        )
     }
 
     suspend fun purge(

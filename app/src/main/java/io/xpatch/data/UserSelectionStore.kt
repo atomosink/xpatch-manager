@@ -59,7 +59,12 @@ class UserPackages(
 
     fun refreshAll(users: Collection<Int>) {
         synchronized(lock) { cache.clear() }
-        users.forEach { refresh(it) }
+        val distinct = users.distinct().toList()
+        IoPool.map(distinct) { refresh(it) }.forEach { result ->
+            if (!result.ok) {
+                DiagLog.add(3, 28)
+            }
+        }
     }
 
     fun visibleIn(userId: Int, packages: Collection<String>): Set<String>? {

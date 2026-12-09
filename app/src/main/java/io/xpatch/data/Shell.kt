@@ -65,12 +65,7 @@ class LocalShell(context: Context) : Shell {
     override fun readText(path: String, maxBytes: Int): String? {
         val file = File(path)
         if (!file.isFile) return null
-        val bytes = file.readBytes()
-        return if (bytes.size > maxBytes) {
-            String(bytes.copyOfRange(bytes.size - maxBytes, bytes.size), Charsets.UTF_8)
-        } else {
-            String(bytes, Charsets.UTF_8)
-        }
+        return tailText(file, maxBytes)
     }
 
     override fun openRead(path: String): ParcelFileDescriptor? {

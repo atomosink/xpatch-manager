@@ -3,6 +3,7 @@ package io.xpatch.data
 import android.content.Context
 import android.os.Environment
 import java.io.File
+import java.io.RandomAccessFile
 
 class ShellFiles(
     context: Context,
@@ -15,12 +16,7 @@ class ShellFiles(
         val file = File(path)
         if (file.isFile) {
             return try {
-                val bytes = file.readBytes()
-                if (bytes.size > maxBytes) {
-                    String(bytes.copyOfRange(bytes.size - maxBytes, bytes.size), Charsets.UTF_8)
-                } else {
-                    String(bytes, Charsets.UTF_8)
-                }
+                tailText(file, maxBytes)
             } catch (e: java.io.IOException) {
                 throw java.io.IOException("读取文件失败: $path", e)
             }
@@ -72,10 +68,14 @@ class ShellFiles(
     private fun writeViaShell(target: File, content: String): Boolean {
         val dir = target.parentFile?.absolutePath ?: return false
         val tmp = target.absolutePath + ".tmp"
+        var marker = XPATCH_EOF + System.nanoTime().toString(36)
+        while (content.contains(marker)) {
+            marker = XPATCH_EOF + System.nanoTime().toString(36)
+        }
         val command = buildString {
             append("mkdir -p ").append(ShellQuote.quote(dir))
-            append(" && cat > ").append(ShellQuote.quote(tmp)).append(" <<'XPATCH_EOF'\n")
-            append(content).append("\nXPATCH_EOF")
+            append(" && cat > ").append(ShellQuote.quote(tmp)).append(" <<'").append(marker).append("'\n")
+            append(content).append("\n").append(marker)
             append(" && mv -f ").append(ShellQuote.quote(tmp)).append(' ').append(ShellQuote.quote(target.absolutePath))
             append(" && echo XPATCH_OK")
         }
@@ -85,5 +85,21 @@ class ShellFiles(
 
     private companion object {
         const val XPATCH_OK = "XPATCH_OK"
+        const val XPATCH_EOF = "XPATCH_EOF"
+
+    }
+}
+
+internal fun tailText(file: File, maxBytes: Int): String? {
+    RandomAccessFile(file, "r").use { raf ->
+        val length = raf.length()
+        if (length <= 0L) return null
+        val start = (length - maxBytes).coerceAtLeast(0L)
+        val size = (length - start).toInt()
+        if (size <= 0) return null
+        val bytes = ByteArray(size)
+        raf.seek(start)
+        raf.readFully(bytes)
+        return String(bytes, Charsets.UTF_8)
     }
 }
