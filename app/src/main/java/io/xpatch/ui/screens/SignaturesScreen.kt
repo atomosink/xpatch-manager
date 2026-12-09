@@ -216,10 +216,10 @@ internal fun SignaturesScreen(
                 nameLabel = "签名名称",
                 nameValue = importName,
                 onNameChange = { importName = it },
-                passwordLabel = "PKCS8 私钥密码（无密码留空）",
+                passwordLabel = "私钥密码（无密码留空）",
                 passwordValue = importPassword,
                 onPasswordChange = { importPassword = it },
-                hint = "证书：" + (pendingCertFile?.name ?: "") + " · 私钥：" + (pendingKeyFile?.name ?: ""),
+                hint = "证书 DER / PEM，私钥 PKCS8",
                 error = importError,
                 busy = importBusy,
                 onConfirm = { doImport() },
@@ -316,7 +316,7 @@ private fun ImportFormCard(
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onConfirm, enabled = !busy) {
-                    Text(if (busy) "导入中…" else "导入")
+                    Text("导入")
                 }
                 Button(onClick = onDismiss, enabled = !busy) {
                     Text("取消")

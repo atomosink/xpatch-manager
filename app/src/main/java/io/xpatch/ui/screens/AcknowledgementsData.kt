@@ -76,9 +76,9 @@ internal object AcknowledgementsData {
             "https://github.com/Kyant0/AndroidLiquidGlass",
         ),
         AcknowledgementEntry(
-            "Miuix（YuKongA）",
+            "compose-miuix-ui / Miuix",
             "Apache-2.0 · Compose Multiplatform UI 组件库",
-            "https://github.com/YuKongA/miuix",
+            "https://github.com/compose-miuix-ui/miuix",
         ),
         AcknowledgementEntry(
             "Shizuku（RikkaApps）",

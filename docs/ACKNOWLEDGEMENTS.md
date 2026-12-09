@@ -36,7 +36,7 @@ XPatch 建立在许多优秀项目之上。本文件说明来源、许可以及�
 | 项目 | 许可 | 用途 |
 |---|---|---|
 | [Kyant0 / AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) | Apache-2.0 | 液体玻璃组件（`com.kyant.backdrop.catalog.*`，部分文件有修改） |
-| [YuKongA / Miuix](https://github.com/YuKongA/miuix) | Apache-2.0 | Compose Multiplatform UI 组件库 |
+| [compose-miuix-ui / Miuix](https://github.com/compose-miuix-ui/miuix) | Apache-2.0 | Compose Multiplatform UI 组件库 |
 | [RikkaApps / Shizuku](https://github.com/RikkaApps/Shizuku) | Apache-2.0 | 免 Root 安装通道 |
 | [apksig](https://developer.android.com/studio/command-line/apksigner) | Apache-2.0 | APK 签名 |
 | [AndroidX / Jetpack Compose](https://developer.android.com/jetpack) | Apache-2.0 | 基础库与 UI 框架 |
