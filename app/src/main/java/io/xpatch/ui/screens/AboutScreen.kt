@@ -197,7 +197,7 @@ internal fun AboutScreen(
                     AboutLinkRow(
                         icon = Icons.Rounded.Gavel,
                         title = "开源许可",
-                        subtitle = "MIT 与第三方许可",
+                        subtitle = "GPL-3.0 与第三方许可",
                         external = true,
                     ) {
                         runCatching { uriHandler.openUri(UpdateChecker.REPO_URL + "/blob/main/LICENSE") }
@@ -316,7 +316,7 @@ internal fun AboutScreen(
                     RowDivider(startPadding = 16.dp)
                     SettingItem(
                         "开源许可",
-                        "MIT 与第三方许可",
+                "GPL-3.0 与第三方许可",
                         arrow = true,
                         onClick = { runCatching { uriHandler.openUri(UpdateChecker.REPO_URL + "/blob/main/LICENSE") } },
                     )
@@ -429,7 +429,7 @@ private fun AboutHeader(appIcon: Drawable?) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AboutPill("v" + BuildConfig.VERSION_NAME, primary)
-                AboutPill("MIT", primary)
+                AboutPill("GPL-3.0", primary)
             }
             Spacer(Modifier.height(12.dp))
         }

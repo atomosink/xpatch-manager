@@ -6,7 +6,7 @@
   <img alt="Platform" src="https://img.shields.io/badge/Android-10%20~%2017-3DDC84?logo=android&logoColor=white">
   <img alt="Hook" src="https://img.shields.io/badge/Hook-LSPlant%20%2B%20Dobby-6C5CE7">
   <img alt="Language" src="https://img.shields.io/badge/Kotlin%20%7C%20Java-11-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="License" src="https://img.shields.io/badge/License-MIT-2F81F7">
+  <img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-2F81F7">
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ Supports **Android 10 – 17**.
 | **No root** | Injection happens inside the repackaged app; Shizuku is optional for installation |
 | **In-house kernel** | Native layer written in C++ and Rust; ART and inline hooking backed by the open-source LSPlant and Dobby |
 | **In-place patching** | Only the affected zip entries are rewritten — output size stays close to the original |
-| **Overwrite install** | Detects and strips legacy injection layers, re-signs, and installs over the existing app |
+| **Overwrite install** | Strips XPatch's own legacy injection layer, re-signs, and installs over the existing app |
 | **Full module support** | Java / native method hooks, deopt, module-bundled native libraries and resources |
 | **Module API tiers** | Automatically switches between the Legacy and libxposed wrapper layers to match each module's API generation |
 | **Multi-process safe** | Concurrent initialisation across the main and child processes |
@@ -60,7 +60,7 @@ and rebuilds the module class loader.
 
 1. Install the Manager APK.
 2. Pick a target app and configure the module scope.
-3. Patch and install — apps previously patched by other frameworks are stripped and re-signed automatically.
+3. Patch and install — apps previously patched by XPatch are stripped and re-signed automatically.
 
 ## Build
 
@@ -83,15 +83,15 @@ XPatch's ART hooking is provided by **LSPlant** and inline hooking by **Dobby**.
 flow, signature bypass and module loading follow designs learned from **FPA** (`fun.fpa`) and other
 projects; XPatch also benefits from
 LSPatch, NPatch, LSPosed, LSPlant, Dobby, XposedBridge, libxposed, AndroidLiquidGlass,
-Miuix and Shizuku. See [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md) for details.
+Miuix and Shizuku. The patching flow only strips XPatch's own injection layer.
 
 The full list, licenses and modification notes are in
-[`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md).
+[`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md) and [`NOTICE`](../NOTICE).
 
 ## License
 
-- Project-specific code is released under **MIT** — see [`LICENSE`](../LICENSE).
-- Third-party components remain under their own licenses and are **not** covered by the MIT grant.
+- XPatch is released under **GPL-3.0** — see [`LICENSE`](../LICENSE).
+- Built-in signatures are limited to XPatch's own and the authorized FPA profile; the NPatch and LSPatch profiles have been removed.
 - This is a personal research project; it is not affiliated with Google, LSPosed, LSPatch, NPatch or FPA.
 - If you are a rights holder and believe this project contains unauthorised material,
   please contact **3069670151@qq.com** and we will take action promptly

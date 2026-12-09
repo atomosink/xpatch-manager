@@ -1,7 +1,7 @@
 # 致谢与第三方组件
 
-XPatch 建立在许多优秀项目之上。本文件用于说明来源、许可以及本项目的修改，
-也是处理署名与授权问题的第一入口。
+XPatch 建立在许多优秀项目之上。本文件说明来源、许可以及本项目的修改，
+是处理署名与授权问题的第一入口。完整许可证文本见仓库根目录 [`NOTICE`](../NOTICE)。
 
 > 若您是下列任一项目的权利人，认为本项目存在未获授权或署名不当之处，
 > 请邮件联系 **3069670151@qq.com**，我们会尽快核实并处理。
@@ -10,16 +10,16 @@ XPatch 建立在许多优秀项目之上。本文件用于说明来源、许可�
 
 | 项目 | 许可 | 用途 |
 |---|---|---|
-| [LSPosed / LSPlant](https://github.com/LSPosed/LSPlant) | Apache-2.0 | ART Hook 后端（静态链接进 `hook_core.so`） |
+| [LSPosed / LSPlant](https://github.com/LSPosed/LSPlant) | LGPL-3.0 | ART Hook 后端（静态链接进 `hook_core.so`） |
 | [jmpews / Dobby](https://github.com/jmpews/Dobby) | Apache-2.0 | 内联 Hook 后端（静态链接进 `hook_core.so`） |
 
 ## 二、方案参考
 
 | 项目 | 许可 | 用途 | 本项目实现 |
 |---|---|---|---|
-| **FPA**（`fun.fpa`） | GPL-3.0 | 注入流程、过签方案与模块加载的参考实现 | 参考其设计思路，原生层、模块加载与 API 切换为本项目自行实现 |
-| [LSPatch](https://github.com/LSPosed/LSPatch) | GPL-3.0 | 免 Root 补丁方案设计 | 签名兼容与加载流程 |
-| [NPatch](https://github.com/7723mod/NPatch) | GPL-3.0 | 补丁加载器设计 | 加载计划与 API 分级 |
+| **FPA**（`fun.fpa`） | GPL-3.0 | 注入流程、过签方案与模块加载的参考实现 | 参考其设计思路，实现优秀的原生层、模块加载与 API 切换方案 |
+| [LSPatch](https://github.com/LSPosed/LSPatch) | GPL-3.0 | 免 Root 补丁方案设计 |  |
+| [NPatch](https://github.com/7723mod/NPatch) | GPL-3.0 | 补丁加载器设计 |  |
 
 ## 三、运行时组件
 
@@ -29,9 +29,9 @@ XPatch 建立在许多优秀项目之上。本文件用于说明来源、许可�
 | [rovo89 / XposedBridge](https://github.com/rovo89/XposedBridge) | Apache-2.0 | Legacy Xposed API（`xp89` 封装）<br/>*其内部含 Apache Commons Lang，同为 Apache-2.0* |
 | [libxposed / api](https://github.com/LibXposed/api) | Apache-2.0 | Modern API（`xp100`~`xp102` 封装） |
 | [Android Open Source Project](https://source.android.com/) | Apache-2.0 | 平台类与工具代码片段 |
-| [L-JINBIN / MTDataFilesProvider](https://github.com/L-JINBIN/MTDataFilesProvider) | 仓库未声明许可证 | MT 文件提供器（`bin.mt.file.content.*`，已去注释并适配 XPatch 注入） |
+| [MT 管理器文件提供器协议](https://mt2.cn/guide/reverse/inject-documents-provider.html) | 协议参考 | 文件提供器（`io.xpatch.fileprovider.*`）参考 MT 管理器公开的 DocumentsProvider 接入协议，由本项目独立实现，未使用上游源码 |
 
-## 三、管理器与 UI
+## 四、管理器与 UI
 
 | 项目 | 许可 | 用途 |
 |---|---|---|
@@ -41,9 +41,9 @@ XPatch 建立在许多优秀项目之上。本文件用于说明来源、许可�
 | [apksig](https://developer.android.com/studio/command-line/apksigner) | Apache-2.0 | APK 签名 |
 | [AndroidX / Jetpack Compose](https://developer.android.com/jetpack) | Apache-2.0 | 基础库与 UI 框架 |
 
-## 四、说明
+## 五、说明
 
 1. 上表按「主要用途」归类，未逐一列出传递性依赖；完整依赖树见 `gradle dependencies`。
 2. 标为「有修改」的组件，其修改内容随源码一并提供。
-3. 本项目自身新增代码以 MIT 发布；第三方组件的版权与许可条款优先于本项目声明。
+3. 本项目整体以 GPL-3.0 发布；部分第三方组件按其各自许可证发布，详见 [`NOTICE`](../NOTICE)。
 4. 若某一项标注有误或遗漏，请通过上方邮箱告知，我们会及时更正。

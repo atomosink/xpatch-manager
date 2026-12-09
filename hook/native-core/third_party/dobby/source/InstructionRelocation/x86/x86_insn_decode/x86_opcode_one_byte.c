@@ -1,3 +1,8 @@
+/* Dobby - https://github.com/jmpews/Dobby */
+/* Copyright (c) jmpews and Dobby contributors */
+/* Licensed under the Apache License, Version 2.0 */
+/* See LICENSE in the Dobby source tree for the full text. */
+
 // clang-format off
 static x86_insn_spec_t x86_opcode_map_one_byte[256] = {
     /* 0x00 */

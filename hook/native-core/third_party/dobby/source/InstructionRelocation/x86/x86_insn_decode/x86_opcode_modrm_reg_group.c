@@ -1,3 +1,8 @@
+/* Dobby - https://github.com/jmpews/Dobby */
+/* Copyright (c) jmpews and Dobby contributors */
+/* Licensed under the Apache License, Version 2.0 */
+/* See LICENSE in the Dobby source tree for the full text. */
+
 /* Escape groups are indexed by modrm reg field. */
 static x86_insn_group8_t x86_insn_modrm_reg_groups[] = {
     [X86_INSN_MODRM_REG_GROUP_1].insns =

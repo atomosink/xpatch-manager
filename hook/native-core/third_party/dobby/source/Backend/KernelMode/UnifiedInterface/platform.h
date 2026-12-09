@@ -1,3 +1,8 @@
+/* Dobby - https://github.com/jmpews/Dobby */
+/* Copyright (c) jmpews and Dobby contributors */
+/* Licensed under the Apache License, Version 2.0 */
+/* See LICENSE in the Dobby source tree for the full text. */
+
 #ifndef PLATFORM_INTERFACE_COMMON_PLATFORM_H
 #define PLATFORM_INTERFACE_COMMON_PLATFORM_H
 

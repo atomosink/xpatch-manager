@@ -23,7 +23,7 @@ internal object AcknowledgementsData {
     val entries: List<AcknowledgementEntry> = listOf(
         AcknowledgementEntry(
             "LSPlant",
-            "Apache-2.0 · ART Hook 后端",
+            "LGPL-3.0 · ART Hook 后端",
             "https://github.com/LSPosed/LSPlant",
         ),
         AcknowledgementEntry(
@@ -33,16 +33,16 @@ internal object AcknowledgementsData {
         ),
         AcknowledgementEntry(
             "FPA（fun.fpa）",
-            "GPL-3.0 · 注入流程与模块加载的方案参考",
+            "GPL-3.0 · 注入流程与模块加载的方案参考（内置签名已获授权）",
         ),
         AcknowledgementEntry(
             "LSPatch",
-            "GPL-3.0 · 免 Root 补丁方案设计",
+            "GPL-3.0 · 免 Root 补丁方案设计（仅参考思路，打包流程不识别其格式）",
             "https://github.com/LSPosed/LSPatch",
         ),
         AcknowledgementEntry(
             "NPatch",
-            "GPL-3.0 · 补丁加载器设计",
+            "GPL-3.0 · 补丁加载器设计（仅参考思路，内置签名与格式识别已移除）",
             "https://github.com/7723mod/NPatch",
         ),
         AcknowledgementEntry(
@@ -66,9 +66,9 @@ internal object AcknowledgementsData {
             "https://source.android.com/",
         ),
         AcknowledgementEntry(
-            "MTDataFilesProvider（L-JINBIN）",
-            "仓库未声明许可证 · MT 文件提供器（bin.mt.file.content.*，已去注释并适配 XPatch 注入）",
-            "https://github.com/L-JINBIN/MTDataFilesProvider",
+            "MT 文件提供器协议",
+            "参考 MT 管理器的 DocumentsProvider 接入协议，本项目独立实现",
+            "https://mt2.cn/guide/reverse/inject-documents-provider.html",
         ),
         AcknowledgementEntry(
             "AndroidLiquidGlass（Kyant0）",

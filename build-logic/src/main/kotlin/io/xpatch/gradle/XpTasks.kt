@@ -186,7 +186,7 @@ fun Project.registerXpTasks(compileSdk: Int, buildToolsVersion: String, ndkDirec
     val buildFileProviderDexTask = tasks.register("buildFileProviderDex", BuildFileProviderDexTask::class.java) { task ->
         task.group = "xp"
         task.description = "编译 manager/file_provider 源码并用 d8 生成 build/generated/xp-assets/xp/file_provider.dex"
-        task.sourceDir.set(File(xpRepoRoot, "core/file_provider/bin"))
+        task.sourceDir.set(File(xpRepoRoot, "core/file_provider/io"))
         task.androidJar.set(xpStubAndroidJar ?: rootProject.file("missing-android.jar"))
         task.dexFile.set(xpFileProviderDexFile)
         task.workDir.set(layout.buildDirectory.dir("file-provider-dex"))

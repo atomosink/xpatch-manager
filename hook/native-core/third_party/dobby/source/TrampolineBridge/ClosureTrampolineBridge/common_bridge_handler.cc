@@ -1,3 +1,8 @@
+/* Dobby - https://github.com/jmpews/Dobby */
+/* Copyright (c) jmpews and Dobby contributors */
+/* Licensed under the Apache License, Version 2.0 */
+/* See LICENSE in the Dobby source tree for the full text. */
+
 #include "logging/logging.h"
 
 #include "TrampolineBridge/ClosureTrampolineBridge/common_bridge_handler.h"

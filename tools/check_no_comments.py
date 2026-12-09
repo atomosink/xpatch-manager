@@ -25,6 +25,45 @@ SKIP_DIR_PREFIXES = ("build-",)
 
 STRING_LITERAL = re.compile(r'"(?:[^"\\]|\\.)*"' + "|" + r"'(?:[^'\\]|\\.)*'")
 
+LICENSE_MARKERS = (
+    "copyright", "spdx-license-identifier", "licensed under",
+    "all rights reserved", "许可", "版权",
+)
+
+
+def license_block_lines(lines: list[str]) -> set[int]:
+    skip: set[int] = set()
+    count = len(lines)
+    index = 0
+    while index < count:
+        start = index
+        stripped = lines[index].lstrip()
+        block: list[str] = []
+        if stripped.startswith("/*") or stripped.startswith("<!--"):
+            closer = "*/" if stripped.startswith("/*") else "-->"
+            while index < count:
+                block.append(lines[index])
+                done = closer in lines[index]
+                index += 1
+                if done:
+                    break
+        elif stripped.startswith(("//", "#", "*")):
+            while index < count:
+                candidate = lines[index].lstrip()
+                if candidate.startswith(("//", "#", "*")):
+                    block.append(lines[index])
+                    index += 1
+                else:
+                    break
+        else:
+            index += 1
+            continue
+        if block:
+            joined = "\n".join(block).lower()
+            if any(marker in joined for marker in LICENSE_MARKERS):
+                skip.update(range(start + 1, index + 1))
+    return skip
+
 
 def strip_literals(line: str) -> str:
     return STRING_LITERAL.sub('""', line)
@@ -71,7 +110,11 @@ def scan_file(root: str, path: str) -> list[str]:
     rel = os.path.relpath(path, root) if path.startswith(root) else path
     try:
         with open(path, encoding="utf-8", errors="replace") as handle:
-            for number, line in enumerate(handle, 1):
+            lines = handle.read().splitlines()
+        skip = license_block_lines(lines)
+        for number, line in enumerate(lines, 1):
+            if number in skip:
+                continue
                 kind = classify(path, line)
                 if kind:
                     problems.append(f"{rel}:{number}: {kind}: {line.rstrip()}")
@@ -97,6 +140,12 @@ def scan_staged(root: str) -> list[str]:
         if any(part in SKIP_DIRS or part.startswith(SKIP_DIR_PREFIXES)
                for part in name.replace("\\", "/").split("/")[:-1]):
             continue
+        skip: set[int] = set()
+        try:
+            with open(os.path.join(root, name), encoding="utf-8", errors="replace") as handle:
+                skip = license_block_lines(handle.read().splitlines())
+        except OSError:
+            pass
         try:
             diff = subprocess.check_output(
                 ["git", "diff", "--cached", "-U0", "--", name], cwd=root, text=True, encoding="utf-8", errors="replace",
@@ -113,6 +162,8 @@ def scan_staged(root: str) -> list[str]:
                 continue
             if raw.startswith("+"):
                 new_line += 1
+                if new_line in skip:
+                    continue
                 kind = classify(name, raw[1:])
                 if kind:
                     problems.append(f"{name}:{new_line}: {kind}: {raw[1:].rstrip()}")
@@ -154,5 +205,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-

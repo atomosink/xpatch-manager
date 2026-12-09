@@ -107,13 +107,11 @@ class ApkPatcher(private val context: Context) {
                     oversizedNested(entries, effectiveSource.length()).isNotEmpty()
                 )
         ) {
-            val legacyFamily = if (strip.layout == null) legacyFamily(entries) else null
             val hasTrace = entries.any { strip.isInjected(it.name) || strip.isEmbeddedSource(it.name) }
             log.step(
                 if (depth == 0) {
                     when {
                         strip.layout != null -> "检测到本框架混淆产物，先剥离再重新打包"
-                        legacyFamily != null -> "检测到历史注入层，剥离后重新打包"
                         hasTrace -> "检测到源包已注入，剥离旧内核层"
                         else -> "检测到大体积内嵌包，尝试剥离原始包"
                     }
@@ -121,9 +119,6 @@ class ApkPatcher(private val context: Context) {
                     "第 ${depth + 1} 层仍有注入痕迹，继续剥离"
                 },
             )
-            if (depth == 0 && legacyFamily != null) {
-                log.step("源包可能由 $legacyFamily 旧签名签发，覆盖安装需选择对应签名或卸载后重装")
-            }
             val stripped = try {
                 stripInjected(effectiveSource, entries, strip, log, strip.sourceEntry)
             } catch (ambiguous: EmbeddedSource.AmbiguousException) {
@@ -272,7 +267,7 @@ class ApkPatcher(private val context: Context) {
         patched = AxmlEditor(patched).setApplicationAttribute(ATTR_FACTORY_NAME, factoryName)
         val providerDeclared = AxmlEditor(patched).hasProvider(
             MT_PROVIDER_CLASS,
-            "$manifestPackage.MTDataFilesProvider",
+            "$manifestPackage.XpFilesProvider",
         )
         if (!options.fileProvider && providerDeclared) {
             log.step("清单已声明文件提供器但本次未启用，保留原有声明")
@@ -282,7 +277,7 @@ class ApkPatcher(private val context: Context) {
                 log.step("清单缺少 package 属性，跳过文件提供器注入")
             } else {
                 log.step("正在注入文件提供器")
-                val authority = "$manifestPackage.MTDataFilesProvider"
+                val authority = "$manifestPackage.XpFilesProvider"
                 val editorNow = AxmlEditor(patched)
                 if (editorNow.hasProvider(MT_PROVIDER_CLASS, authority)) {
                     log.debug("文件提供器已存在，复用 authority=$authority")
@@ -291,9 +286,9 @@ class ApkPatcher(private val context: Context) {
                         MT_PROVIDER_CLASS,
                         authority,
                         MT_WAKEUP_CLASS,
-                        "$manifestPackage.MTDataFilesWakeUp",
+                        "$manifestPackage.XpFilesWakeUp",
                     )
-                    log.debug("已注入 MT 文件提供器 authority=$authority")
+                    log.debug("已注入文件提供器 authority=$authority")
                 }
             }
         }
@@ -518,7 +513,7 @@ class ApkPatcher(private val context: Context) {
         val authorities = buildList {
             if (manifestPackage.isNotBlank()) {
                 add("$manifestPackage.xpatch")
-                add("$manifestPackage.MTDataFilesProvider")
+                add("$manifestPackage.XpFilesProvider")
             }
         }
         val providerCandidates = buildList {
@@ -1508,11 +1503,6 @@ class ApkPatcher(private val context: Context) {
         val names = listOf(
             CONFIG_ENTRY,
             LEGACY_DIR + "config.json",
-            "fpa/config.json",
-            "npatch/config.json",
-            "assets/npatch/config.json",
-            "lspatch/config.json",
-            "assets/lspatch/config.json",
         )
         return runCatching {
             ZipFile(apk).use { zip ->
@@ -1738,8 +1728,8 @@ class ApkPatcher(private val context: Context) {
         const val HOOK_DEX_ENTRY = "xp/hook_core.dex"
         const val HOOK_SO_ENTRY = "xp/hook_core.so"
         const val STUB_CLASS = "io.xpatch.stub.AppEntry"
-        const val MT_PROVIDER_CLASS = "bin.mt.file.content.MTDataFilesProvider"
-        const val MT_WAKEUP_CLASS = "bin.mt.file.content.MTDataFilesWakeUpActivity"
+        const val MT_PROVIDER_CLASS = "io.xpatch.fileprovider.XpFilesProvider"
+        const val MT_WAKEUP_CLASS = "io.xpatch.fileprovider.XpFilesActivity"
 
         const val MODULE_CRASH_PERMISSION = "io.xpatch.permission.MODULE_CRASH"
         const val ATTR_FACTORY_NAME = "appComponentFactory"
@@ -1751,19 +1741,16 @@ class ApkPatcher(private val context: Context) {
 
         
         val LEGACY_STUB_CLASSES = setOf(
-            "fpa.AppEntry",
             "xpt.stub.AppEntry",
             "io.xpatch.stub.AppEntry",
         )
 
         val STUB_CLASS_DESCRIPTORS = setOf(
-            "Lfpa/AppEntry;",
             "Lxpt/stub/AppEntry;",
             "Lio/xpatch/stub/AppEntry;",
         )
 
         val LEGACY_PROVIDER_CLASSES = setOf(
-            "fpa.XpProvider",
             "xpt.stub.XpProvider",
             "io.xpatch.stub.XpProvider",
         )
@@ -1793,25 +1780,8 @@ class ApkPatcher(private val context: Context) {
         const val LEGACY_DIR = "xpt/"
 
         val LEGACY_PREFIXES = listOf(
-            "fpa/",
             LEGACY_DIR,
-            "npatch/",
-            "assets/npatch/",
-            "lspatch/",
-            "assets/lspatch/",
         )
-
-        private fun legacyFamily(entries: List<Entry>): String? = when {
-            entries.any { it.name.startsWith("fpa/") } -> "FPA"
-            entries.any { it.name.startsWith(LEGACY_DIR) } -> "XPT"
-            entries.any {
-                it.name.startsWith("npatch/") || it.name.startsWith("assets/npatch/")
-            } -> "NPatch"
-            entries.any {
-                it.name.startsWith("lspatch/") || it.name.startsWith("assets/lspatch/")
-            } -> "LSPatch"
-            else -> null
-        }
 
         val LEGACY_NAMES = setOf(
             "assets/xposed_init",
@@ -1821,20 +1791,12 @@ class ApkPatcher(private val context: Context) {
 
         val INJECTED_PREFIXES = listOf(
             "xp/",
-            "fpa/",
             LEGACY_DIR,
-            "assets/npatch/",
-            "lspatch/",
-            "assets/lspatch/",
         )
 
         val SOURCE_NAMES = listOf(
             "xp/source.apk",
-            "fpa/source.apk",
             "xp/o_app.apk",
-            "assets/npatch/origin.apk",
-            "lspatch/origin.apk",
-            "assets/lspatch/origin.apk",
         )
 
         val KNOWN_LAYOUTS = SOURCE_NAMES.toSet()
@@ -1907,5 +1869,3 @@ class ApkPatcher(private val context: Context) {
         val HEX = "0123456789abcdef".toCharArray()
     }
 }
-
-

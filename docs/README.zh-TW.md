@@ -6,7 +6,7 @@
   <img alt="Platform" src="https://img.shields.io/badge/Android-10%20~%2017-3DDC84?logo=android&logoColor=white">
   <img alt="Hook" src="https://img.shields.io/badge/Hook-LSPlant%20%2B%20Dobby-6C5CE7">
   <img alt="Language" src="https://img.shields.io/badge/Kotlin%20%7C%20Java-11-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="License" src="https://img.shields.io/badge/License-MIT-2F81F7">
+  <img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-2F81F7">
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ Xposed 風格的模組：將模組入口注入目標應用，並在內核啟動�
 | **免 Root** | 注入發生於重打包後的應用內，不依賴任何提權元件；可選用 Shizuku 作為安裝通道 |
 | **基於 LSPlant** | ART Hook 由 LSPlant 提供，內聯 Hook 由 Dobby 提供；原生層以 C++ 撰寫，於兩者之上實作注入、過簽與模組載入 |
 | **原位注入** | 只改寫受影響的 zip 條目，不重建整個 APK，產物大小與原包接近 |
-| **覆蓋安裝** | 自動辨識並剝離舊方案的注入層，重新簽名後直接覆蓋安裝 |
+| **覆蓋安裝** | 剝離 XPatch 自身的舊注入層，重新簽名後直接覆蓋安裝 |
 | **完整模組能力** | Java / Native 方法 Hook、deopt、模組自帶原生庫與資源 |
 | **模組 API 分級** | 依模組的 API 形態自動切換 Legacy 與 libxposed 封裝層 |
 | **多程序安全** | 主程序與子程序並行初始化互不干擾 |
@@ -59,7 +59,7 @@ Xposed 風格的模組：將模組入口注入目標應用，並在內核啟動�
 
 1. 安裝管理器（Manager）APK；
 2. 選擇目標應用，視需要設定模組作用域（Scope）；
-3. 注入並安裝 —— 曾被其它方案注入過的應用會自動剝離舊層後重新簽名覆蓋。
+3. 注入並安裝 —— 曾被 XPatch 注入過的應用會自動剝離舊層後重新簽名覆蓋。
 
 ## 建置
 
@@ -77,17 +77,19 @@ Xposed 風格的模組：將模組入口注入目標應用，並在內核啟動�
 
 ## 致謝
 
-本專案原生內核與模組 API 封裝層基於 **FPA**（`fun.fpa`）的開源程式碼重構而來，
-並在其基礎上改造為本專案自身的實作；同時受益於 LSPatch、NPatch、LSPosed、LSPlant、
-Dobby、XposedBridge、libxposed、AndroidLiquidGlass、Miuix、Shizuku 等開源專案。
-更多說明見 [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md)。
+本專案的注入流程、過簽方案、模組載入與 API 封裝層參考了 **FPA**（`fun.fpa`）等
+優秀專案的設計；同時受益於 LSPatch、NPatch、LSPosed、LSPlant、Dobby、
+XposedBridge、libxposed、AndroidLiquidGlass、Miuix、Shizuku 等開源專案。
+打包流程僅剝離 XPatch 自身的注入層。
 
-完整清單、授權與修改說明見 [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md)。
+完整清單、授權與修改說明見 [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md)
+與 [`NOTICE`](../NOTICE)。
 
 ## 授權
 
-- 本專案自身程式碼以 **MIT** 釋出，全文見 [`LICENSE`](../LICENSE)；
-- 第三方元件之版權與授權歸其作者，**不在本專案 MIT 授權範圍內**；
+- 本專案以 **GPL-3.0** 釋出，全文見 [`LICENSE`](../LICENSE)；
+- 部分第三方元件依其各自授權條款釋出，版權歸其作者，詳見致謝清單與 [`NOTICE`](../NOTICE)；
+- 內建簽名僅保留 XPatch 自身簽名與獲授權的 FPA 簽名；NPatch、LSPatch 簽名檔已移除；
 - 本專案為個人技術研究，與 Google、LSPosed、LSPatch、NPatch、FPA 官方均無隸屬關係；
 - 若您是權利人，認為本專案包含未經授權的內容，請來信 **3069670151@qq.com**，
   我們將於核實後盡快處理（下架 / 補充署名 / 替換實作）。

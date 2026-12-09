@@ -8,14 +8,9 @@ on:
     paths-ignore:
       - '**.md'
       - '**.txt'
-      - 'renovate.json'
-      - '.editorconfig'
-      - '.gitignore'
-      - '.github/**'
-      - '!.github/workflows/**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -29,11 +24,6 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.name }}
       version_code: ${{ steps.version.outputs.code }}
-    if: >-
-      ${{ github.event_name == 'workflow_dispatch' ||
-          (github.event_name == 'push' &&
-           !startsWith(github.event.head_commit.message, '[skip ci]') &&
-           (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -62,7 +52,6 @@ jobs:
             "ndk;30.0.16248370" \
             "cmake;3.30.3"
           bin="$sdk/cmake/3.30.3/bin"
-          ls -1 "$sdk/cmake"
           test -x "$bin/cmake"
           if ! "$bin/ninja" --version 2>/dev/null | grep -Eq '^1\.(1[1-9]|[2-9][0-9])'; then
             curl -fsSL -o /tmp/ninja.zip \
@@ -71,7 +60,6 @@ jobs:
             install -m 0755 /tmp/ninja/ninja "$bin/ninja"
           fi
           "$bin/ninja" --version
-          "$bin/cmake" --version | head -1
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -106,7 +94,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-release
+          name: apk
           path: build-app/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
@@ -114,8 +102,7 @@ jobs:
     name: Publish release
     runs-on: ubuntu-24.04
     needs: build
-    if: >-
-      ${{ success() && startsWith(github.ref, 'refs/tags/v') }}
+    if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
     steps:
@@ -127,36 +114,36 @@ jobs:
       - name: Download APK
         uses: actions/download-artifact@v4
         with:
-          name: app-release
-          path: artifacts
+          name: apk
+          path: dist
 
-      - name: Name asset
-        id: asset
+      - name: Name APK
+        id: apk
         run: |
           set -e
-          asset="XPatch-${GITHUB_REF_NAME#v}.apk"
-          mv artifacts/app-release.apk "artifacts/${asset}"
-          echo "name=${asset}" >> "$GITHUB_OUTPUT"
+          asset="XPatch-${{ needs.build.outputs.version }}.apk"
+          mv dist/app-release.apk "dist/$asset"
+          echo "path=dist/$asset" >> "$GITHUB_OUTPUT"
 
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_CODE: ${{ needs.build.outputs.version_code }}
-          ASSET: ${{ steps.asset.outputs.name }}
+          ASSET: ${{ steps.apk.outputs.path }}
         run: |
           set -e
-          notes=$(git log -1 --pretty=%B)
-          body=$(printf '<!-- xp-version-code: %s -->\n\n%s' "$VERSION_CODE" "$notes")
+          body=$(printf '<!-- xp-version-code: %s -->\n\n%s' \
+            "$VERSION_CODE" "$(git log -1 --pretty=%B)")
           case "$GITHUB_REF_NAME" in
             *alpha*|*beta*|*rc*) prerelease="--prerelease" ;;
             *) prerelease="" ;;
           esac
-          gh release create "$GITHUB_REF_NAME" "artifacts/$ASSET" \
+          gh release create "$GITHUB_REF_NAME" "$ASSET" \
             --repo "$GITHUB_REPOSITORY" \
             --title "${GITHUB_REF_NAME#v}" \
             --notes "$body" \
             $prerelease \
-          || gh release upload "$GITHUB_REF_NAME" "artifacts/$ASSET" \
+          || gh release upload "$GITHUB_REF_NAME" "$ASSET" \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 
@@ -164,8 +151,7 @@ jobs:
     name: Notify Telegram
     runs-on: ubuntu-24.04
     needs: build
-    if: >-
-      ${{ success() && github.repository_owner == 'xunyyds' }}
+    if: success() && github.repository_owner == 'xunyyds'
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -173,8 +159,16 @@ jobs:
       - name: Download APK
         uses: actions/download-artifact@v4
         with:
-          name: app-release
-          path: artifacts
+          name: apk
+          path: dist
+
+      - name: Name APK
+        id: apk
+        run: |
+          set -e
+          asset="XPatch-${{ needs.build.outputs.version }}.apk"
+          mv dist/app-release.apk "dist/$asset"
+          echo "path=dist/$asset" >> "$GITHUB_OUTPUT"
 
       - name: Push APK to Telegram
         env:
@@ -186,19 +180,17 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
           COMMIT_ACTOR: ${{ github.actor }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
-          APK_PATH: artifacts/app-release.apk
+          APK_PATH: ${{ steps.apk.outputs.path }}
           BUILD_STATUS: success
-          APP_VERSION: ${{ needs.build.outputs.version }}
-          APP_VERSION_CODE: ${{ needs.build.outputs.version_code }}
           GIT_REF_NAME: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 tools/notify_telegram.py
 
   notify-failure:
     name: Notify Telegram on failure
     runs-on: ubuntu-24.04
     needs: build
-    if: >-
-      ${{ failure() && github.repository_owner == 'xunyyds' }}
+    if: failure() && github.repository_owner == 'xunyyds'
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -215,4 +207,5 @@ jobs:
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
           BUILD_STATUS: failure
           GIT_REF_NAME: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 tools/notify_telegram.py

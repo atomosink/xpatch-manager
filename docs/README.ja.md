@@ -6,7 +6,7 @@
   <img alt="Platform" src="https://img.shields.io/badge/Android-10%20~%2017-3DDC84?logo=android&logoColor=white">
   <img alt="Hook" src="https://img.shields.io/badge/Hook-LSPlant%20%2B%20Dobby-6C5CE7">
   <img alt="Language" src="https://img.shields.io/badge/Kotlin%20%7C%20Java-11-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="License" src="https://img.shields.io/badge/License-MIT-2F81F7">
+  <img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-2F81F7">
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@ Xposed 形式のモジュールをアプリに読み込ませるフレームワ�
 | **Root 不要** | 注入は再パッケージ後のアプリ内で完結。インストール経路として Shizuku を任意で利用可能 |
 | **LSPlant ベース** | ART フックは LSPlant、インラインフックは Dobby が提供。ネイティブ層は C++ で実装し、その上に注入・署名回避・モジュール読み込みを構築 |
 | **インプレース注入** | 影響する zip エントリのみを書き換え、APK 全体を再構築しない |
-| **上書きインストール** | 旧フレームワークの注入層を検出・除去し、再署名して上書きインストール |
+| **上書きインストール** | XPatch 自身の古い注入層を除去し、再署名して上書きインストール |
 | **完全なモジュール機能** | Java / Native メソッドフック、deopt、モジュール同梱のネイティブライブラリとリソース |
 | **モジュール API 段階** | モジュールの API 形態に応じて Legacy と libxposed のラッパー層を自動で切り替え |
 | **マルチプロセス安全** | メインプロセスと子プロセスの同時初期化に対応 |
@@ -61,7 +61,7 @@ Xposed 形式のモジュールをアプリに読み込ませるフレームワ�
 
 1. マネージャー APK をインストール；
 2. 対象アプリを選択し、必要に応じてモジュールスコープを設定；
-3. 注入してインストール —— 他のフレームワークで注入済みのアプリは旧層を除去して再署名されます。
+3. 注入してインストール —— XPatch で注入済みのアプリは旧層を除去して再署名されます。
 
 ## ビルド
 
@@ -80,18 +80,20 @@ Issue と Pull Request を歓迎します。不具合報告には端末モデル
 
 ## 謝辞
 
-XPatch のネイティブカーネルとモジュール API ラッパー層は、オープンソースの
-**FPA**（`fun.fpa`）のコードを基に、本プロジェクト独自の実装へと再構築したものです。
+XPatch の注入フロー、署名回避、モジュール読み込み、API ラッパー層は、オープンソースの
+**FPA**（`fun.fpa`）などの設計を参考にしています。
 また LSPatch、NPatch、LSPosed、LSPlant、Dobby、XposedBridge、libxposed、
 AndroidLiquidGlass、Miuix、Shizuku などのオープンソースプロジェクトに
-支えられています。詳細は [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md) を参照してください。
+支えられています。パッケージング処理は XPatch 自身の注入層のみを除去します。
 
-完全なリスト・ライセンス・改変内容は [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md) を参照。
+完全なリスト・ライセンス・改変内容は [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md)
+と [`NOTICE`](../NOTICE) を参照。
 
 ## ライセンス
 
-- 本プロジェクト固有のコードは **MIT** で公開されています（[`LICENSE`](../LICENSE)）。
-- サードパーティ製コンポーネントの著作権・ライセンスは各作者に帰属し、**本プロジェクトの MIT 許諾には含まれません**。
+- 本プロジェクトは **GPL-3.0** で公開されています（[`LICENSE`](../LICENSE)）。
+- 一部のサードパーティ製コンポーネントは各自のライセンスに基づき公開され、著作権は各作者に帰属します（謝辞と [`NOTICE`](../NOTICE) を参照）。
+- 内蔵署名は XPatch 自身と許可済みの FPA のみに限定し、NPatch・LSPatch の署名プロファイルは削除しました。
 - 本プロジェクトは個人の技術研究であり、Google / LSPosed / LSPatch / NPatch / FPA とは無関係です。
 - 権利者の方で、未許諾のコンテンツが含まれているとお考えの場合は
   **3069670151@qq.com** までご連絡ください。確認のうえ速やかに対応します

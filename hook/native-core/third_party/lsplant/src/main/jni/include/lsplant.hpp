@@ -1,3 +1,8 @@
+/* LSPlant - https://github.com/LSPosed/LSPlant */
+/* Copyright (c) LSPosed and LSPlant contributors */
+/* Licensed under the GNU Lesser General Public License v3.0 */
+/* See LICENSE in the LSPlant source tree for the full text. */
+
 #pragma once
 
 #include <jni.h>

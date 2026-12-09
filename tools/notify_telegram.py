@@ -11,15 +11,44 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 API = 'https://api.telegram.org/bot{token}/{method}'
-MAX_MESSAGE = 1500
+PARSE_MODE = 'MarkdownV2'
 MAX_CAPTION = 1024
+MAX_MESSAGE = 1500
 MAX_RETRIES = 5
+RESERVED = frozenset('_*[]()~`>#+-=|{}.!')
 
 
 def truncate(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return text[:limit - 3] + '...'
+
+
+def md(text: str) -> str:
+    return ''.join('\\' + char if char in RESERVED else char for char in text)
+
+
+def md_url(url: str) -> str:
+    return url.replace('\\', '\\\\').replace(')', '\\)')
+
+
+def build_text(
+    message: str,
+    author: str,
+    commit_url: str,
+    run_url: str,
+    status: str,
+    raw_limit: int = MAX_MESSAGE,
+) -> str:
+    body = truncate(message, raw_limit)
+    quoted = '\n'.join('>' + md(line) if line else '>' for line in body.splitlines())
+    if status != 'success':
+        head = '*XPatch build failed*'
+        tail = md('Check logs ') + '[' + md('here') + '](' + md_url(run_url) + ')'
+    else:
+        head = '*New push to GitHub\\!*'
+        tail = md('See commit detail ') + '[' + md('here') + '](' + md_url(commit_url) + ')'
+    return '\n'.join([head, quoted, '', md('by ' + author), tail])
 
 
 def post_form(url: str, fields: dict) -> dict:
@@ -33,7 +62,11 @@ def post_file(url: str, fields: dict, file_path: str) -> dict:
     boundary = '----telegram-boundary'
     body = bytearray()
     for name, value in fields.items():
-        body += f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode('utf-8')
+        body += (
+            f'--{boundary}\r\n'
+            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+            f'{value}\r\n'
+        ).encode('utf-8')
     body += (
         f'--{boundary}\r\n'
         f'Content-Disposition: form-data; name="document"; filename="{Path(file_path).name}"\r\n'
@@ -47,18 +80,18 @@ def post_file(url: str, fields: dict, file_path: str) -> dict:
         return json.loads(resp.read().decode('utf-8'))
 
 
-def send(fn, what: str) -> int:
+def send(call, what: str) -> int:
     delay = 5
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            resp = fn()
+            resp = call()
             code = 0
-        except urllib.error.HTTPError as e:
-            code = e.code
-            resp = {'ok': False, 'description': e.read().decode('utf-8', 'replace')[:200]}
-        except Exception as e:
+        except urllib.error.HTTPError as error:
+            code = error.code
+            resp = {'ok': False, 'description': error.read().decode('utf-8', 'replace')[:300]}
+        except Exception as error:
             code = 0
-            resp = {'ok': False, 'description': str(e)}
+            resp = {'ok': False, 'description': str(error)}
         if resp.get('ok'):
             print(f'{what}成功')
             return 0
@@ -72,20 +105,6 @@ def send(fn, what: str) -> int:
     return 1
 
 
-def build_text(message: str, author: str, commit_url: str, version_line: str, status: str) -> str:
-    body = truncate(message, MAX_MESSAGE)
-    if status != 'success':
-        return (
-            f'❌ XPatch 构建失败\n\n{body}\n\n'
-            f'by {author}\n排查日志: {commit_url}'
-        )
-    parts = [body, '', f'by {author}']
-    if version_line:
-        parts.append(version_line)
-    parts.append(f'See commit detail here: {commit_url}')
-    return 'New push to GitHub!\n\n' + '\n'.join(parts)
-
-
 def main() -> int:
     token = os.environ.get('BOT_TOKEN', '').strip()
     chat_id = os.environ.get('CHANNEL_ID', '').strip()
@@ -95,8 +114,11 @@ def main() -> int:
     message = os.environ.get('COMMIT_MESSAGE', '').strip()
     sha = os.environ.get('COMMIT_SHA', '').strip()
     author = os.environ.get('COMMIT_AUTHOR', '').strip() or os.environ.get('COMMIT_ACTOR', 'unknown')
+    status = os.environ.get('BUILD_STATUS', 'success')
     repo = os.environ.get('REPOSITORY_URL', '').rstrip('/')
     commit_url = os.environ.get('COMMIT_URL', '').strip() or f'{repo}/commit/{sha}'
+    run_url = os.environ.get('RUN_URL', '').strip() or repo
+
     if not message:
         ref = os.environ.get('GIT_REF_NAME', '').strip()
         if ref.startswith('v'):
@@ -106,43 +128,28 @@ def main() -> int:
         else:
             message = 'Build'
 
-    version = os.environ.get('APP_VERSION', '').strip()
-    version_code = os.environ.get('APP_VERSION_CODE', '').strip()
-    if version and version_code:
-        version_line = f'版本: {version} ({version_code})'
-    elif version:
-        version_line = f'版本: {version}'
-    else:
-        version_line = ''
-
-    text = build_text(
-        message,
-        author,
-        commit_url,
-        version_line,
-        os.environ.get('BUILD_STATUS', 'success'),
-    )
-
     apk = os.environ.get('APK_PATH', '').strip()
-    if apk and Path(apk).is_file():
-        caption = truncate(text, MAX_CAPTION)
-        rc = send(
+    if apk and Path(apk).is_file() and status == 'success':
+        caption = build_text(message, author, commit_url, run_url, status, 600)
+        if len(caption) > MAX_CAPTION:
+            caption = build_text(message, author, commit_url, run_url, status, 200)
+        return send(
             lambda: post_file(
                 API.format(token=token, method='sendDocument'),
-                {'chat_id': chat_id, 'caption': caption},
+                {'chat_id': chat_id, 'parse_mode': PARSE_MODE, 'caption': caption},
                 apk,
             ),
             'APK 推送',
         )
-    else:
-        rc = send(
-            lambda: post_form(
-                API.format(token=token, method='sendMessage'),
-                {'chat_id': chat_id, 'text': text},
-            ),
-            '通知发送',
-        )
-    return rc
+
+    text = build_text(message, author, commit_url, run_url, status)
+    return send(
+        lambda: post_form(
+            API.format(token=token, method='sendMessage'),
+            {'chat_id': chat_id, 'parse_mode': PARSE_MODE, 'text': text},
+        ),
+        '通知发送',
+    )
 
 
 if __name__ == '__main__':

@@ -1,3 +1,8 @@
+/* Dobby - https://github.com/jmpews/Dobby */
+/* Copyright (c) jmpews and Dobby contributors */
+/* Licensed under the Apache License, Version 2.0 */
+/* See LICENSE in the Dobby source tree for the full text. */
+
 static x86_insn_group8_t x86_insn_sse_groups_repz[] = {
     [X86_INSN_SSE_GROUP_10].insns =
         {
