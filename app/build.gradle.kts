@@ -1,8 +1,15 @@
 
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("io.xpatch.build")
+}
+
+val releaseProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
 }
 
 
@@ -25,10 +32,26 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("src/main/assets/xp/key.p12")
-            storePassword = "12345678"
-            keyAlias = "xpatch"
-            keyPassword = "12345678"
+            fun pick(propKey: String, envKey: String): String? =
+                (findProperty(propKey) as String?)
+                    ?: System.getenv(envKey)
+                    ?: releaseProps.getProperty(propKey)
+
+            val storePath = pick("xp.release.storeFile", "XP_RELEASE_STORE_FILE")
+            val storePass = pick("xp.release.storePassword", "XP_RELEASE_STORE_PASSWORD")
+            val alias = pick("xp.release.alias", "XP_RELEASE_KEY_ALIAS")
+            val keyPass = pick("xp.release.keyPassword", "XP_RELEASE_KEY_PASSWORD") ?: storePass
+
+            require(storePath != null && storePass != null && alias != null) {
+                "缺少发布签名配置：需提供 xp.release.storeFile / xp.release.storePassword / xp.release.alias（local.properties 或环境变量 XP_RELEASE_*）"
+            }
+            val store = file(storePath)
+            require(store.isFile) { "发布密钥不存在：${store.absolutePath}" }
+
+            storeFile = store
+            storePassword = storePass
+            keyAlias = alias
+            keyPassword = keyPass
             storeType = "PKCS12"
         }
     }

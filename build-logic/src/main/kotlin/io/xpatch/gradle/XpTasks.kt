@@ -440,6 +440,15 @@ fun Project.registerXpTasks(compileSdk: Int, buildToolsVersion: String, ndkDirec
     }
     verifyPackagedAssetsTask.configure { it.mustRunAfter("assembleRelease") }
 
+    val checkNoSecretsTask = tasks.register("checkNoSecrets", CheckNoSecretsTask::class.java) { task ->
+        task.group = "xp"
+        task.description = "断言 release APK 内不含签名密钥类条目（*.p12/*.pk8/*.jks/*.keystore）"
+        task.apk.set(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
+        XpNativeTools.property(this, "xp.checkNoSecrets.apk")?.let { task.apk.set(xpFile(it)) }
+        task.forbiddenSuffixes.set(listOf(".p12", ".jks", ".keystore"))
+    }
+    checkNoSecretsTask.configure { it.mustRunAfter("assembleRelease") }
+
     val xpSignTask = tasks.register("signApk", SignApkTask::class.java) { task ->
         task.group = "xp"
         task.description = "对 APK 做 16 KB 对齐并用 keystore 签名，产出固定路径的已签名 APK"
@@ -481,7 +490,7 @@ fun Project.registerXpTasks(compileSdk: Int, buildToolsVersion: String, ndkDirec
         task.licenseFile.set(File(xpRepoRoot, "LICENSE"))
         task.acknowledgementsFile.set(File(xpRepoRoot, "docs/ACKNOWLEDGEMENTS.md"))
         task.toolsDir.set(File(xpRepoRoot, "tools"))
-        task.signAssetsDir.set(File(xpRepoRoot, "app/src/main/assets/xp/sign"))
+        File(xpRepoRoot, "app/src/main/assets/xp/sign").takeIf { it.isDirectory }?.let { task.signAssetsDir.set(it) }
         task.scanSources.from(
             fileTree(xpRepoRoot).apply {
                 include("**/*.kt", "**/*.java")
@@ -514,13 +523,14 @@ fun Project.registerXpTasks(compileSdk: Int, buildToolsVersion: String, ndkDirec
 
     tasks.register("releaseVerify") { task ->
         task.group = "xp"
-        task.description = "发布校验链：assembleRelease → checkSizeBudget → checkAttribution → verifyNativeBaseline → verifyPackagedAssets"
+        task.description = "发布校验链：assembleRelease → checkSizeBudget → checkAttribution → verifyNativeBaseline → verifyPackagedAssets → checkNoSecrets"
         task.dependsOn(
             "assembleRelease",
             checkSizeBudgetTask,
             checkAttributionTask,
             verifyNativeBaselineTask,
             verifyPackagedAssetsTask,
+            checkNoSecretsTask,
         )
     }
 }

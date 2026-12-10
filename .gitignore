@@ -27,7 +27,6 @@ app/build/
 # 签名材料
 *.jks
 *.p12
-!app/src/main/assets/xp/key.p12
 *.keystore
 
 # 本地工作区（构建缓存 / 审查产物，不入库）

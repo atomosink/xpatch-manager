@@ -72,10 +72,41 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.XP_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.XP_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.XP_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.XP_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -e
+          test -n "$KEYSTORE_BASE64"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          mkdir -p "$RUNNER_TEMP/xp-signing"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/xp-signing/release.p12"
+          test -s "$RUNNER_TEMP/xp-signing/release.p12"
+          {
+            echo "xp.release.storeFile=$RUNNER_TEMP/xp-signing/release.p12"
+            echo "xp.release.storePassword=$STORE_PASSWORD"
+            echo "xp.release.alias=$KEY_ALIAS"
+            echo "xp.release.keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}"
+          } >> local.properties
+          echo "keystore ready"
+
       - name: Build release
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease --stacktrace -Pxp.skipNativeBaseline=true
+
+      - name: Verify release package
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:checkNoSecrets :app:verifyPackagedAssets --stacktrace -Pxp.skipNativeBaseline=true
+
+      - name: Wipe signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/xp-signing"
 
       - name: Read app version
         id: version
