@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.10" apply false
 }
 
-val appBaseVersionName = "0.1.8-beta.3"
+val appBaseVersionName = "0.1.8-rc.2"
 
 fun git(vararg args: String): String = runCatching {
     val process = ProcessBuilder(listOf("git") + args)
