@@ -981,13 +981,18 @@ Java_io_xpatch_core_NativeCalls_enable_1io_1redirect(JNIEnv *env, jclass, jstrin
 }
 
 extern "C" __attribute__((used, visibility("default"))) JNIEXPORT jboolean JNICALL
+Java_io_xpatch_core_NativeCalls_enable_1io_1redirect_1plt(JNIEnv *env, jclass, jstring self, jstring source);
+
+extern "C" __attribute__((used, visibility("default"))) JNIEXPORT jboolean JNICALL
 Java_io_xpatch_core_NativeCalls_enable_1io_1redirect_1mix(JNIEnv *env, jclass clazz, jstring self, jstring source) {
-    return Java_io_xpatch_core_NativeCalls_enable_1io_1redirect(env, clazz, self, source);
+    jboolean dobby_ok = Java_io_xpatch_core_NativeCalls_enable_1io_1redirect(env, clazz, self, source);
+    jboolean plt_ok = Java_io_xpatch_core_NativeCalls_enable_1io_1redirect_1plt(env, clazz, self, source);
+    return (dobby_ok == JNI_TRUE || plt_ok == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" __attribute__((used, visibility("default"))) JNIEXPORT void JNICALL
+extern "C" __attribute__((used, visibility("default"))) JNIEXPORT jboolean JNICALL
 Java_io_xpatch_core_NativeCalls_enable_1io_1redirect_1dobby(JNIEnv *env, jclass clazz, jstring self, jstring source) {
-    Java_io_xpatch_core_NativeCalls_enable_1io_1redirect(env, clazz, self, source);
+    return Java_io_xpatch_core_NativeCalls_enable_1io_1redirect(env, clazz, self, source);
 }
 
 extern "C" __attribute__((used, visibility("default"))) JNIEXPORT jboolean JNICALL
@@ -1110,7 +1115,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *) {
              (void *) Java_io_xpatch_core_NativeCalls_enable_1io_1redirect},
             {(char *) "enable_io_redirect_mix", (char *) "(Ljava/lang/String;Ljava/lang/String;)Z",
              (void *) Java_io_xpatch_core_NativeCalls_enable_1io_1redirect_1mix},
-            {(char *) "enable_io_redirect_dobby", (char *) "(Ljava/lang/String;Ljava/lang/String;)V",
+            {(char *) "enable_io_redirect_dobby", (char *) "(Ljava/lang/String;Ljava/lang/String;)Z",
              (void *) Java_io_xpatch_core_NativeCalls_enable_1io_1redirect_1dobby},
             {(char *) "enable_io_redirect_plt", (char *) "(Ljava/lang/String;Ljava/lang/String;)Z",
              (void *) Java_io_xpatch_core_NativeCalls_enable_1io_1redirect_1plt},

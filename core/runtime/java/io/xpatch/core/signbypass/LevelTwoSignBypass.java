@@ -34,9 +34,12 @@ class LevelTwoSignBypass extends BaseNativeSignBypass {
             return false;
         }
         try {
-            NativeCalls.enable_io_redirect_dobby(self, target);
-            XpHook.log0(TAG, "dobby 重定向已提交：" + self + " -> " + target
-                    + "（该 JNI 返回 void，无法回报 hooked 计数）");
+            if (!NativeCalls.enable_io_redirect_dobby(self, target)) {
+                XpHook.log0(TAG, "dobby 重定向未启用：enable_io_redirect_dobby 返回 false"
+                        + "（open/openat/fopen 一个都没 hook 上）");
+                return false;
+            }
+            XpHook.log0(TAG, "dobby 重定向已启用：" + self + " -> " + target);
             return true;
         } catch (Throwable th) {
             XpHook.log0(TAG, "dobby 重定向不可用（已降级）：" + Log.getStackTraceString(th));

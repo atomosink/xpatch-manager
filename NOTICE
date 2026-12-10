@@ -35,10 +35,6 @@ Apache License 2.0 full text follows at the end of this file.
   independent implementation of the publicly documented SAF/DocumentsProvider
   integration protocol used by MT Manager. No upstream source code is included.
 
-## Licensed-by-authorization component
-
-- FPA (fun.fpa) - signing profile used with the author's authorization.
-
 ## Third-party libraries bundled under original package names
 
 - Apache Commons Lang (bundled inside XposedBridge) - Apache-2.0

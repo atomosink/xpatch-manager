@@ -406,6 +406,7 @@ public class XpInit {
                 || AppEnv.SIG_MODE_DEEP.equals(mode)
                 || AppEnv.sign_bypass_type == 1
                 || AppEnv.sign_bypass_type == 2
+                || AppEnv.sign_bypass_type == 3
                 || AppEnv.sign_bypass_type == 4;
     }
 
@@ -708,7 +709,7 @@ public class XpInit {
         boolean sigModeExplicit = rawMode != null && rawMode.trim().length() > 0;
         String sigMode = sigModeExplicit
                 ? normalizeSigMode(rawMode)
-                : (bypassType > 0 ? AppEnv.SIG_MODE_JAVA : AppEnv.SIG_MODE_JAVA);
+                : AppEnv.SIG_MODE_JAVA;
         String signingDetails = jSONObject.optString("signing_details", null);
         Signature[] legacySignatures = null;
         if (!AppEnv.SIG_MODE_OFF.equals(sigMode)) {

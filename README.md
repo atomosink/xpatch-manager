@@ -81,7 +81,7 @@ XPatch/
 ├── stub/              # 引导桩源码
 ├── wrapper/           # 模块 API 兼容层
 ├── build-logic/       # 构建约定插件与 Gradle 任务
-├── tools/             # 注入、签名、交付门禁、dex 校验
+├── tools/             # 仅 CI 通知脚本 notify_telegram.py（本地自用工具位于工作区 ../tools/）
 ├── docs/              # 文档：构建、架构约定、致谢、版本适配
 └── README.md          # 仓库入口
 ```

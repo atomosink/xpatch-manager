@@ -13,7 +13,6 @@ class SignatureStore(private val context: Context) {
         val id: String,
         val name: String,
         val kind: Kind,
-        val builtinId: String? = null,
         val customFile: String? = null,
         val password: String = "",
         val algorithm: String = "RSA",
@@ -21,12 +20,11 @@ class SignatureStore(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("signatures", Context.MODE_PRIVATE)
 
-    fun builtinProfiles(): List<Profile> = listOf(
-        Triple(BUILTIN_XPATCH, "XPatch", BUILTIN_XPATCH),
-    ).filter { isBuiltinAvailable(it.third) }
-        .map { (id, name, builtinId) ->
-            Profile(id = id, name = name, kind = Kind.BUILTIN, builtinId = builtinId)
-        }
+    fun builtinProfiles(): List<Profile> = if (isBuiltinAvailable()) {
+        listOf(Profile(id = BUILTIN_XPATCH, name = "XPatch", kind = Kind.BUILTIN))
+    } else {
+        emptyList()
+    }
 
     fun customProfiles(): List<Profile> {
         val raw = prefs.getString(KEY_PROFILES, null) ?: return emptyList()
@@ -58,38 +56,25 @@ class SignatureStore(private val context: Context) {
 
     fun certificateBytes(profile: Profile): ByteArray? = runCatching {
         if (profile.kind != Kind.BUILTIN) return null
-        context.assets.open(certAssetPath(profile)).use { it.readBytes() }
+        context.assets.open(CERT_ASSET).use { it.readBytes() }
     }.getOrNull()
 
-    private fun certAssetPath(profile: Profile): String {
-        val id = profile.builtinId ?: BUILTIN_XPATCH
-        return if (id == BUILTIN_XPATCH) "xp/cert.der" else "xp/sign/$id/cert.der"
-    }
-
-    private fun keyAssetPath(profile: Profile): String {
-        val id = profile.builtinId ?: BUILTIN_XPATCH
-        return if (id == BUILTIN_XPATCH) "xp/key.pk8" else "xp/sign/$id/key.pk8"
-    }
-
-    private fun isBuiltinAvailable(id: String): Boolean = runCatching {
-        val profile = Profile(id = id, name = id, kind = Kind.BUILTIN, builtinId = id)
-        context.assets.open(keyAssetPath(profile)).close()
-        context.assets.open(certAssetPath(profile)).close()
+    private fun isBuiltinAvailable(): Boolean = runCatching {
+        context.assets.open(KEY_ASSET).close()
+        context.assets.open(CERT_ASSET).close()
         true
     }.getOrDefault(false)
 
     fun keyBytes(profile: Profile): ByteArray {
         require(profile.kind == Kind.BUILTIN) { "只有内置签名使用 assets 密钥" }
-        val path = keyAssetPath(profile)
-        check(isBuiltinAvailable(profile.builtinId ?: BUILTIN_XPATCH)) { "缺少内置签名密钥：$path" }
-        return context.assets.open(path).use { it.readBytes() }
+        check(isBuiltinAvailable()) { "缺少内置签名密钥：$KEY_ASSET" }
+        return context.assets.open(KEY_ASSET).use { it.readBytes() }
     }
 
     fun certBytes(profile: Profile): ByteArray {
         require(profile.kind == Kind.BUILTIN) { "只有内置签名使用 assets 证书" }
-        val path = certAssetPath(profile)
-        check(isBuiltinAvailable(profile.builtinId ?: BUILTIN_XPATCH)) { "缺少内置签名证书：$path" }
-        return context.assets.open(path).use { it.readBytes() }
+        check(isBuiltinAvailable()) { "缺少内置签名证书：$CERT_ASSET" }
+        return context.assets.open(CERT_ASSET).use { it.readBytes() }
     }
 
     fun defaultProfile(): Profile =
@@ -168,55 +153,81 @@ class SignatureStore(private val context: Context) {
 
     fun updateCustom(profile: Profile) = save(profile)
 
-    fun importKeystore(
+    suspend fun importSignature(
         name: String,
-        source: File,
         password: String,
+        singleFile: File?,
         certFile: File?,
         keyFile: File?,
+        onStep: suspend (Int, String) -> Unit,
     ): Profile {
         val dir = File(context.filesDir, "signatures").apply { mkdirs() }
         val id = "custom_" + System.currentTimeMillis()
         val target = File(dir, "$id.bin")
-        if (certFile != null && keyFile != null) {
-            val certData = certFile.readBytes()
-            val keyData = keyFile.readBytes()
-            val cert = java.security.cert.CertificateFactory
-                .getInstance("X.509")
-                .generateCertificate(certData.inputStream()) as java.security.cert.X509Certificate
-            val sanitized = stripPemHeader(keyData)
-            val publicKey = cert.publicKey
-            val key = runCatching {
-                val factory = java.security.KeyFactory.getInstance(publicKey.algorithm)
-                factory.generatePrivate(java.security.spec.PKCS8EncodedKeySpec(sanitized))
-            }.recoverCatching {
-                val factory = java.security.KeyFactory.getInstance("RSA")
-                factory.generatePrivate(java.security.spec.RSAPrivateCrtKeySpec::class.java.let {
-                    java.security.spec.PKCS8EncodedKeySpec(sanitized)
-                })
-            }.getOrElse {
-                throw IllegalArgumentException("无法解析私钥（仅支持 PKCS8 DER/PEM）：${it.message}")
+        try {
+            val algorithm: String
+            if (singleFile != null) {
+                onStep(10, "读取密钥库文件")
+                val loaded = loadAnyStore(singleFile, password)
+                    ?: throw IllegalArgumentException("密码不正确，或文件不是 PKCS12 / BKS / JKS 密钥库")
+                onStep(35, "已打开 " + loaded.type + " 密钥库")
+                val (key, cert) = loaded.aliases().toList().firstNotNullOfOrNull { candidate ->
+                    val candidateKey = runCatching {
+                        loaded.getKey(candidate, password.toCharArray())
+                    }.getOrNull() as? java.security.PrivateKey
+                    val candidateCert = runCatching {
+                        loaded.getCertificate(candidate)
+                    }.getOrNull() as? java.security.cert.X509Certificate
+                    if (candidateKey != null && candidateCert != null) candidateKey to candidateCert else null
+                } ?: throw IllegalArgumentException("密钥库中没有可用的私钥条目，请确认密码正确")
+                onStep(60, "密码校验通过")
+                verifyKeyCertMatch(key, cert)
+                onStep(80, "私钥与证书匹配")
+                singleFile.copyTo(target, overwrite = true)
+                algorithm = cert.publicKey.algorithm
+            } else if (certFile != null && keyFile != null) {
+                onStep(10, "读取证书与私钥")
+                val certData = certFile.readBytes()
+                val cert = runCatching {
+                    java.security.cert.CertificateFactory
+                        .getInstance("X.509")
+                        .generateCertificate(certData.inputStream()) as java.security.cert.X509Certificate
+                }.getOrElse {
+                    throw IllegalArgumentException("证书文件无法解析，需要 X.509 的 DER 或 PEM 证书")
+                }
+                onStep(30, "证书解析完成")
+                val keyData = keyFile.readBytes()
+                val sanitized = stripPemHeader(keyData)
+                val key = parsePrivateKey(sanitized, cert.publicKey.algorithm, password)
+                onStep(50, "私钥解析完成")
+                verifyKeyCertMatch(key, cert)
+                onStep(70, "私钥与证书匹配")
+                val created = java.security.KeyStore.getInstance("PKCS12")
+                created.load(null, null)
+                created.setKeyEntry("import", key, password.toCharArray(), arrayOf(cert))
+                target.outputStream().use { out ->
+                    created.store(out, password.toCharArray())
+                }
+                onStep(90, "密钥库已生成")
+                algorithm = cert.publicKey.algorithm
+            } else {
+                throw IllegalArgumentException("缺少签名文件")
             }
-            val store = java.security.KeyStore.getInstance("PKCS12")
-            store.load(null, null)
-            store.setKeyEntry("import", key, password.toCharArray(), arrayOf(cert))
-            verifyKeyCertMatch(key, cert)
-            target.outputStream().use { out ->
-                store.store(out, password.toCharArray())
-            }
-        } else {
-            source.copyTo(target, overwrite = true)
+            val profile = Profile(
+                id = id,
+                name = name,
+                kind = Kind.CUSTOM,
+                customFile = target.absolutePath,
+                password = password,
+                algorithm = algorithm,
+            )
+            save(profile)
+            onStep(100, "已保存")
+            return profile
+        } catch (e: Exception) {
+            target.delete()
+            throw e
         }
-        val profile = Profile(
-            id = id,
-            name = name,
-            kind = Kind.CUSTOM,
-            customFile = target.absolutePath,
-            password = password,
-            algorithm = certAlgorithmOf(certFile, source, password),
-        )
-        save(profile)
-        return profile
     }
 
     private fun verifyKeyCertMatch(key: java.security.PrivateKey, cert: java.security.cert.X509Certificate) {
@@ -240,35 +251,38 @@ class SignatureStore(private val context: Context) {
         }
     }
 
-    private fun stripPemHeader(data: ByteArray): ByteArray {
-        val text = String(data, Charsets.US_ASCII).trim()
-        if (!text.startsWith("-----BEGIN")) {
-            return data
+    private fun parsePrivateKey(sanitized: ByteArray, algorithm: String, password: String): java.security.PrivateKey {
+        val plain = runCatching {
+            java.security.KeyFactory.getInstance(algorithm)
+                .generatePrivate(java.security.spec.PKCS8EncodedKeySpec(sanitized))
+        }.getOrNull()
+        if (plain != null) return plain
+        val encrypted = runCatching { javax.crypto.EncryptedPrivateKeyInfo(sanitized) }.getOrNull()
+        if (encrypted != null) {
+            val secret = runCatching {
+                javax.crypto.SecretKeyFactory.getInstance(encrypted.algName)
+                    .generateSecret(javax.crypto.spec.PBEKeySpec(password.toCharArray()))
+            }.getOrNull()
+            if (secret != null) {
+                val decrypted = runCatching {
+                    java.security.KeyFactory.getInstance(algorithm).generatePrivate(encrypted.getKeySpec(secret))
+                }.getOrNull()
+                if (decrypted != null) return decrypted
+            }
         }
-        val body = text
-            .replace("-----BEGIN PRIVATE KEY-----", "")
-            .replace("-----END PRIVATE KEY-----", "")
-            .replace("-----BEGIN RSA PRIVATE KEY-----", "")
-            .replace("-----END RSA PRIVATE KEY-----", "")
-            .replace("\\s".toRegex(), "")
-        return android.util.Base64.decode(body, android.util.Base64.DEFAULT)
+        throw IllegalArgumentException("无法解析私钥（仅支持 PKCS8 DER/PEM，加密私钥需填写密码）")
     }
 
-    private fun certAlgorithmOf(certFile: File?, source: File, password: String): String {
-        if (certFile != null) {
-            return runCatching {
-                val cert = java.security.cert.CertificateFactory
-                    .getInstance("X.509")
-                    .generateCertificate(certFile.inputStream())
-                cert.publicKey.algorithm
-            }.getOrDefault("RSA")
+    private fun stripPemHeader(data: ByteArray): ByteArray {
+        val text = String(data, Charsets.US_ASCII)
+        if (!text.contains("-----BEGIN")) {
+            return data
         }
-        return runCatching {
-            val store = loadAnyStore(source, password) ?: return@runCatching "RSA"
-            val alias = store.aliases().toList().firstOrNull() ?: return@runCatching "RSA"
-            val cert = store.getCertificate(alias) ?: return@runCatching "RSA"
-            cert.publicKey.algorithm
-        }.getOrDefault("RSA")
+        val body = text.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("-----") && !it.contains(':') }
+            .joinToString("")
+        return android.util.Base64.decode(body, android.util.Base64.DEFAULT)
     }
 
     private fun loadAnyStore(file: File, password: String): java.security.KeyStore? {
@@ -325,5 +339,7 @@ class SignatureStore(private val context: Context) {
         private const val BIN_SUFFIX = ".bin"
 
         const val BUILTIN_XPATCH = "xpatch"
+        private const val CERT_ASSET = "xp/cert.der"
+        private const val KEY_ASSET = "xp/key.pk8"
     }
 }

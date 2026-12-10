@@ -91,7 +91,7 @@ The full list, licenses and modification notes are in
 ## License
 
 - XPatch is released under **GPL-3.0** — see [`LICENSE`](../LICENSE).
-- Built-in signatures are limited to XPatch's own and the authorized FPA profile; the NPatch and LSPatch profiles have been removed.
+- Built-in signatures are limited to XPatch's own; no third-party signing keys are bundled.
 - This is a personal research project; it is not affiliated with Google, LSPosed, LSPatch, NPatch or FPA.
 - If you are a rights holder and believe this project contains unauthorised material,
   please contact **3069670151@qq.com** and we will take action promptly

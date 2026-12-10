@@ -89,7 +89,7 @@ XposedBridge、libxposed、AndroidLiquidGlass、Miuix、Shizuku 等開源專案�
 
 - 本專案以 **GPL-3.0** 釋出，全文見 [`LICENSE`](../LICENSE)；
 - 部分第三方元件依其各自授權條款釋出，版權歸其作者，詳見致謝清單與 [`NOTICE`](../NOTICE)；
-- 內建簽名僅保留 XPatch 自身簽名與獲授權的 FPA 簽名；NPatch、LSPatch 簽名檔已移除；
+- 內建簽名僅保留 XPatch 自身簽名，不再內置第三方簽名私鑰；
 - 本專案為個人技術研究，與 Google、LSPosed、LSPatch、NPatch、FPA 官方均無隸屬關係；
 - 若您是權利人，認為本專案包含未經授權的內容，請來信 **3069670151@qq.com**，
   我們將於核實後盡快處理（下架 / 補充署名 / 替換實作）。

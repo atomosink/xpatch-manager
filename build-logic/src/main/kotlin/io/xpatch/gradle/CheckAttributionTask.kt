@@ -52,7 +52,7 @@ abstract class CheckAttributionTask : DefaultTask() {
     abstract val strict: Property<Boolean>
 
     private val requiredAcknowledgements = listOf(
-        "FPA", "LSPatch", "NPatch", "LSPosed", "Dobby", "LSPlant",
+        "LSPatch", "NPatch", "LSPosed", "Dobby", "LSPlant",
         "XposedBridge", "libxposed", "AndroidLiquidGlass", "Miuix", "Shizuku",
     )
 
