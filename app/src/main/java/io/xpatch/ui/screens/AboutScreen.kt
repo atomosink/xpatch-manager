@@ -1,5 +1,4 @@
 package io.xpatch.ui.screens
-
 import android.graphics.drawable.Drawable
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -24,21 +23,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,14 +57,15 @@ import io.xpatch.ui.components.SettingSwitchItem
 import io.xpatch.ui.components.XPatchDialog
 import io.xpatch.ui.components.rememberMarkdownBlocks
 import io.xpatch.ui.format.readableSize
-import io.xpatch.ui.theme.LocalMiuix
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.ShapeTokens
 import io.xpatch.ui.theme.xpShape
 import io.xpatch.ui.util.rememberListBottomPadding
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 @Composable
 internal fun AboutScreen(
     onOpenDisclaimer: () -> Unit,
@@ -105,7 +91,6 @@ internal fun AboutScreen(
     val appIcon = remember {
         runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull()
     }
-    val miuix = LocalMiuix.current
     val status = updateShortStatus(checking, updateState)
 
     fun applyReceiveBeta(enabled: Boolean) {
@@ -154,102 +139,8 @@ internal fun AboutScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item { AboutHeader(appIcon) }
-        item { Spacer(Modifier.height(if (miuix) 20.dp else 8.dp)) }
-        if (!miuix) {
-            item {
-                AboutSection("项目") {
-                    AboutLinkRow(
-                        icon = Icons.Rounded.Home,
-                        title = "项目主页",
-                        subtitle = "github.com/xunyyds/xpatch-manager",
-                        external = true,
-                    ) {
-                        runCatching { uriHandler.openUri(UpdateChecker.REPO_URL) }
-                    }
-                    RowDivider(startPadding = 52.dp)
-                    AboutLinkRow(
-                        icon = Icons.Rounded.People,
-                        title = "用户交流群",
-                        subtitle = "卡拉彼丘交流群",
-                        external = true,
-                    ) {
-                        runCatching { uriHandler.openUri("https://qm.qq.com/q/fLiqpUojq8") }
-                    }
-                    RowDivider(startPadding = 52.dp)
-                    AboutLinkRow(
-                        icon = Icons.Rounded.Email,
-                        title = "反馈邮箱",
-                        subtitle = DisclaimerData.CONTACT,
-                        external = true,
-                    ) {
-                        runCatching { uriHandler.openUri("mailto:" + DisclaimerData.CONTACT) }
-                    }
-                }
-            }
-            item {
-                AboutSection("开源") {
-                    AboutLinkRow(
-                        icon = Icons.Rounded.Favorite,
-                        title = "特别鸣谢",
-                        subtitle = "致谢项目",
-                    ) { onOpenAcknowledgements() }
-                    RowDivider(startPadding = 52.dp)
-                    AboutLinkRow(
-                        icon = Icons.Rounded.Gavel,
-                        title = "开源许可",
-                        subtitle = "GPL-3.0 与第三方许可",
-                        external = true,
-                    ) {
-                        runCatching { uriHandler.openUri(UpdateChecker.REPO_URL + "/blob/main/LICENSE") }
-                    }
-                    RowDivider(startPadding = 52.dp)
-                    AboutLinkRow(
-                        icon = Icons.Rounded.Description,
-                        title = "免责声明",
-                    ) { onOpenDisclaimer() }
-                }
-            }
-            item {
-                AboutSection("版本") {
-                    AboutLinkRow(
-                        icon = Icons.Rounded.Public,
-                        title = "检查更新",
-                        trailing = status,
-                        onClick = { checkUpdate() },
-                    )
-                    RowDivider(startPadding = 52.dp)
-                    AboutLinkRow(
-                        icon = Icons.Rounded.History,
-                        title = "更新日志",
-                    ) { onOpenReleases() }
-                    RowDivider(startPadding = 52.dp)
-                    AboutSwitchRow(
-                        icon = Icons.Rounded.Notifications,
-                        title = "接收测试版更新",
-                        checked = receiveBeta,
-                    ) { enabled ->
-                        if (enabled && !receiveBeta) {
-                            showBetaConfirm = true
-                        } else {
-                            applyReceiveBeta(enabled)
-                        }
-                    }
-                    (updateState as? UpdateChecker.CheckResult.Available)?.let { available ->
-                        RowDivider(startPadding = 52.dp)
-                        AboutLinkRow(
-                            icon = Icons.Rounded.Download,
-                            title = "下载并安装 v" + available.release.version,
-                            subtitle = if (downloading) {
-                                "正在下载 " + downloadPercent + "% · 可在通知中暂停或取消"
-                            } else {
-                                "共 " + readableSize(available.release.apkSize) + " · 来自 GitHub Releases"
-                            },
-                            onClick = { startDownload(available.release) },
-                        )
-                    }
-                }
-            }
-        } else {
+        item { Spacer(Modifier.height(20.dp)) }
+
             item {
                 SettingGroup("版本") {
                     SettingItem(
@@ -336,7 +227,7 @@ internal fun AboutScreen(
                     )
                 }
             }
-        }
+
     }
 
     val available = updateState as? UpdateChecker.CheckResult.Available
@@ -351,7 +242,7 @@ internal fun AboutScreen(
         ) {
             Text(
                 "当前 v" + BuildConfig.VERSION_NAME + " → 最新 v" + available.release.version,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.SemiBold,
             )
             if (available.release.notes.isNotBlank()) {
@@ -376,7 +267,7 @@ internal fun AboutScreen(
             title = "更新失败",
             actions = listOf(DialogAction("知道了", onClick = { updateError = null })),
         ) {
-            Text(message, style = MaterialTheme.typography.bodyMedium)
+            Text(message, style = MiuixTheme.textStyles.body2)
         }
     }
 
@@ -392,7 +283,7 @@ internal fun AboutScreen(
                 },
             ),
         ) {
-            Text("测试版不稳定，请谨慎更新。", style = MaterialTheme.typography.bodyMedium)
+            Text("测试版不稳定，请谨慎更新。", style = MiuixTheme.textStyles.body2)
         }
     }
 }
@@ -410,8 +301,7 @@ private fun updateShortStatus(
 
 @Composable
 private fun AboutHeader(appIcon: Drawable?) {
-    val miuix = LocalMiuix.current
-    if (miuix) {
+
         val primary = MiuixTheme.colorScheme.primary
         Column(
             modifier = Modifier
@@ -434,7 +324,7 @@ private fun AboutHeader(appIcon: Drawable?) {
             Spacer(Modifier.height(12.dp))
         }
         return
-    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -446,13 +336,13 @@ private fun AboutHeader(appIcon: Drawable?) {
             Column(Modifier.weight(1f)) {
                 Text(
                     "XPatch",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MiuixTheme.textStyles.title2,
+                    color = MiuixTheme.colorScheme.onSurface,
                 )
                 Text(
                     "v" + BuildConfig.VERSION_NAME,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
@@ -471,8 +361,8 @@ private fun AboutSection(
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
         )
         content()
@@ -501,14 +391,14 @@ private fun AboutLinkRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onSurface,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -517,8 +407,8 @@ private fun AboutLinkRow(
         if (trailing != null) {
             Text(
                 trailing,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 12.dp),
@@ -529,7 +419,7 @@ private fun AboutLinkRow(
             if (external) Icons.Rounded.Language else Icons.Rounded.ChevronRight,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
 }
@@ -559,14 +449,14 @@ private fun AboutSwitchRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onSurface,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
@@ -581,14 +471,14 @@ private fun AboutIconBadge(icon: ImageVector) {
         Modifier
             .size(36.dp)
             .clip(ShapeTokens.badge)
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+            .background(MiuixTheme.colorScheme.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            tint = MiuixTheme.colorScheme.onSecondaryContainer,
         )
     }
 }
@@ -597,7 +487,7 @@ private fun AboutIconBadge(icon: ImageVector) {
 private fun AboutPill(text: String, color: Color) {
     Text(
         text,
-        style = MaterialTheme.typography.labelMedium,
+        style = MiuixTheme.textStyles.footnote1,
         color = color,
         modifier = Modifier
             .clip(xpShape(10.dp))

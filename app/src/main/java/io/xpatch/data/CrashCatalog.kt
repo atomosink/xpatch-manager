@@ -13,7 +13,7 @@ object CrashCatalog {
     private const val HOST_DIR = "host"
     private const val XPCR_SUFFIX = ".xpcr"
     private const val STAMP_PATTERN = "yyyyMMdd-HHmmss-SSS"
-    private const val TIME_PATTERN = "MM-dd HH:mm:ss.SSS"
+    private const val TIME_PATTERN = "MM-dd HH:mm:ss"
 
     private val MILLIS_PREFIX = Regex("^(\\d{13})-")
     private val STAMP_PREFIX = Regex("^(\\d{8}-\\d{6}-\\d{3})-")

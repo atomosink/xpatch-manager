@@ -1,9 +1,5 @@
 package io.xpatch.ui.screens
-
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,31 +14,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,16 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.xpatch.data.ModuleUpdate
 import io.xpatch.data.RepoStore
@@ -75,25 +53,37 @@ import io.xpatch.ui.components.DialogAction
 import io.xpatch.ui.components.EmptyState
 import io.xpatch.ui.components.GroupHeader
 import io.xpatch.ui.components.PullRefreshBox
-import io.xpatch.ui.components.PulsingDots
 import io.xpatch.ui.components.SearchField
 import io.xpatch.ui.components.SegmentedControl
 import io.xpatch.ui.components.SheetHeader
+import io.xpatch.ui.components.Spinner
 import io.xpatch.ui.components.XPatchDialog
 import io.xpatch.ui.components.markdownItems
 import io.xpatch.ui.components.rememberMarkdownBlocks
 import io.xpatch.ui.format.formatTime
-import io.xpatch.ui.theme.AnimationQuality
-import io.xpatch.ui.theme.LocalAnimationQuality
-import io.xpatch.ui.theme.ShapeTokens
+import io.xpatch.ui.format.formatVersion
+import io.xpatch.ui.format.readableSize
+import io.xpatch.ui.format.tabularNumbers
+import io.xpatch.ui.util.rememberListBottomPadding
+import io.xpatch.ui.components.Chip
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
+import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.xpShape
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-
 private const val SCOPE_SYSTEM = "system"
 private const val SCOPE_FRAMEWORK = "android"
 
@@ -280,40 +270,6 @@ internal fun RepoPageScreen(
     var scopeTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var filterSheet by remember { mutableStateOf(false) }
     var scopePicker by remember { mutableStateOf(false) }
-    var showDoneFlash by remember { mutableStateOf(false) }
-
-    val reduced = LocalAnimationQuality.current == AnimationQuality.REDUCED
-    val flyProgress = remember { Animatable(1f) }
-    val iconPulse = remember { Animatable(1f) }
-    var flyStart by remember { mutableStateOf<Offset?>(null) }
-    var downloadIconCenter by remember { mutableStateOf<Offset?>(null) }
-    var overlayOrigin by remember { mutableStateOf<Offset?>(null) }
-
-    LaunchedEffect(downloadDoneTick) {
-        if (downloadDoneTick > 0) {
-            showDoneFlash = true
-            delay(900)
-            showDoneFlash = false
-        }
-    }
-
-    LaunchedEffect(flyStart) {
-        val start = flyStart ?: return@LaunchedEffect
-        val end = downloadIconCenter ?: return@LaunchedEffect
-        flyProgress.snapTo(0f)
-        if (reduced) {
-            flyProgress.snapTo(1f)
-        } else {
-            flyProgress.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-        }
-        flyStart = null
-        iconPulse.snapTo(1.2f)
-        if (reduced) {
-            iconPulse.snapTo(1f)
-        } else {
-            iconPulse.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
-        }
-    }
 
     val debouncedQuery by produceState(initialValue = query, query) {
         delay(160)
@@ -355,37 +311,55 @@ internal fun RepoPageScreen(
         scopeTarget != null,
         broadSearch,
     ).count { it }
+    val sortActive = sort != 0 || descending
+    val filterTriggerColor = if (filtersActive) {
+        MiuixTheme.colorScheme.onPrimaryContainer
+    } else {
+        MiuixTheme.colorScheme.primary
+    }
+    val sortTriggerColor = if (sortActive) {
+        MiuixTheme.colorScheme.onPrimaryContainer
+    } else {
+        MiuixTheme.colorScheme.primary
+    }
 
-    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         SearchField(query, { query = it }, "搜索 模块 / 包名 / 作者 / 简介")
 
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
                 Row(
                     Modifier
+                        .heightIn(min = 48.dp)
                         .clip(xpShape(12.dp))
+                        .background(
+                            if (filtersActive) {
+                                MiuixTheme.colorScheme.primaryContainer
+                            } else {
+                                MiuixTheme.colorScheme.surfaceContainerHigh
+                            },
+                        )
                         .clickable { filterSheet = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         Icons.Rounded.Tune,
                         "筛选",
                         Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = filterTriggerColor,
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         "筛选",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = filterTriggerColor,
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -393,11 +367,10 @@ internal fun RepoPageScreen(
                         Spacer(Modifier.width(5.dp))
                         Text(
                             activeFilterCount.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .background(MaterialTheme.colorScheme.primary, CircleShape)
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                            style = MiuixTheme.textStyles.footnote2.tabularNumbers(),
+                            color = filterTriggerColor,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -405,68 +378,63 @@ internal fun RepoPageScreen(
             Box {
                 Row(
                     Modifier
+                        .heightIn(min = 48.dp)
                         .clip(xpShape(12.dp))
+                        .background(
+                            if (sortActive) {
+                                MiuixTheme.colorScheme.primaryContainer
+                            } else {
+                                MiuixTheme.colorScheme.surfaceContainerHigh
+                            },
+                        )
                         .clickable { sortMenu = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         Icons.AutoMirrored.Rounded.Sort,
                         "排序",
                         Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = sortTriggerColor,
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         if (descending) RepoSortLabels[sort] + " ↓" else RepoSortLabels[sort],
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = sortTriggerColor,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    RepoSortLabels.forEachIndexed { index, label ->
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            trailingIcon = if (index == sort) {
-                                {
-                                    Icon(
-                                        Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                sort = index
-                                sortMenu = false
-                            },
-                        )
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                    )
-                    DropdownMenuItem(
-                        text = { Text("倒序") },
-                        trailingIcon = {
-                            Icon(
-                                Icons.Rounded.Check,
-                                contentDescription = null,
-                                Modifier.size(18.dp),
-                                tint = if (descending) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.Transparent
+                WindowListPopup(
+                    show = sortMenu,
+                    onDismissRequest = { sortMenu = false },
+                ) {
+                    ListPopupColumn {
+                        RepoSortLabels.forEachIndexed { index, label ->
+                            DropdownImpl(
+                                text = label,
+                                optionSize = RepoSortLabels.size,
+                                isSelected = index == sort,
+                                index = index,
+                                onSelectedIndexChange = {
+                                    sort = index
+                                    sortMenu = false
                                 },
                             )
-                        },
-                        onClick = { descending = !descending },
-                    )
+                        }
+                        MiuixDivider(
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f),
+                        )
+                        DropdownImpl(
+                            text = "倒序",
+                            optionSize = RepoSortLabels.size,
+                            isSelected = descending,
+                            index = RepoSortLabels.size,
+                            onSelectedIndexChange = { descending = !descending },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -508,7 +476,7 @@ internal fun RepoPageScreen(
         ) {
             LazyColumn(
             state = io.xpatch.ui.util.rememberPageScrollState(),
-            contentPadding = PaddingValues(bottom = io.xpatch.ui.util.rememberListBottomPadding(false)),
+            contentPadding = PaddingValues(bottom = rememberListBottomPadding(false)),
         ) {
                 item {
                     GroupHeader(
@@ -522,64 +490,40 @@ internal fun RepoPageScreen(
                 when {
                     modules.isEmpty() -> item { EmptyState("下拉从仓库获取模块列表") }
                     ordered.isEmpty() -> item { EmptyState("没有符合筛选条件的模块") }
-                    else -> items(ordered, key = { it.packageName }) { module ->
-                        RepoModuleRow(
-                            module = module,
-                            installedVersion = snapshot.versionNameOf(module.packageName),
-                            installedVersionCode = snapshot.versionCodeOf(module.packageName),
-                            cached = snapshot.isCached(module),
-                            downloading = downloadingPkg == module.packageName,
-                            onOpen = { onOpenDetail(module) },
-                            onAction = { origin ->
-                                if (!snapshot.isCached(module)) flyStart = origin
-                                onAction(module)
-                            },
-                            onAuthor = { authorFilter = module.author },
-                        )
+                    else -> items(
+                        items = ordered,
+                        key = { it.packageName },
+                        contentType = { "repoModule" },
+                    ) { module ->
+                        MiuixCard(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 12.dp),
+                        ) {
+                            RepoModuleRow(
+                                module = module,
+                                installedVersion = snapshot.versionNameOf(module.packageName),
+                                installedVersionCode = snapshot.versionCodeOf(module.packageName),
+                                cached = snapshot.isCached(module),
+                                downloading = downloadingPkg == module.packageName,
+                                downloadProgress = downloadProgress,
+                                onOpen = { onOpenDetail(module) },
+                                onAction = { onAction(module) },
+                                onAuthor = { authorFilter = module.author },
+                            )
+                        }
                     }
                 }
             }
         }
     }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { overlayOrigin = it.positionInRoot() },
-    )
-    flyStart?.let { start ->
-        val end = downloadIconCenter
-        if (end != null) {
-            Box(
-                Modifier
-                    .offset {
-                        val t = flyProgress.value
-                        val u = 1f - t
-                        val cx = (start.x + end.x) / 2f
-                        val cy = minOf(start.y, end.y) - 140f
-                        val x = u * u * start.x + 2f * u * t * cx + t * t * end.x
-                        val y = u * u * start.y + 2f * u * t * cy + t * t * end.y
-                        val o = overlayOrigin ?: Offset.Zero
-                        IntOffset((x - o.x).roundToInt(), (y - o.y).roundToInt())
-                    }
-                    .graphicsLayer {
-                        val t = flyProgress.value
-                        alpha = if (t > 0.85f) (1f - t) / 0.15f else 1f
-                        scaleX = 1f - 0.3f * t
-                        scaleY = 1f - 0.3f * t
-                    }
-                    .size(13.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
-            )
-        }
-    }
-    }
 }
 
 @Composable
 private fun DownloadProgressRing(progress: () -> Int) {
-    val track = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-    val indicator = MaterialTheme.colorScheme.primary
+    val track = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)
+    val indicator = MiuixTheme.colorScheme.primary
     Canvas(Modifier.size(34.dp)) {
         val stroke = 2.dp.toPx()
         val inset = stroke / 2f
@@ -638,7 +582,7 @@ private fun ScopePickerDialog(
         title = "按作用域筛选",
         actions = listOf(DialogAction("取消", onClick = onDismiss)),
     ) {
-        Text("模块作用域包含所选目标时才会显示", style = MaterialTheme.typography.bodySmall)
+        Text("模块作用域包含所选目标时才会显示", style = MiuixTheme.textStyles.footnote1)
         Spacer(Modifier.height(8.dp))
         SearchField(pick, { pick = it }, "搜索应用")
         Spacer(Modifier.height(4.dp))
@@ -649,8 +593,10 @@ private fun ScopePickerDialog(
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable { onPick(pkg) }
                         .padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(label)
                 }
@@ -662,14 +608,15 @@ private fun ScopePickerDialog(
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable { onPick(pkg) }
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
                 ) {
                     Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         pkg,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -692,12 +639,13 @@ internal fun RepoModuleRow(
     installedVersionCode: Long? = null,
     cached: Boolean,
     downloading: Boolean,
+    downloadProgress: (() -> Int)? = null,
     onOpen: () -> Unit,
     onAction: (Offset) -> Unit,
     onAuthor: (() -> Unit)? = null,
 ) {
     val state = when {
-        downloading -> "下载中"
+        downloading -> ""
         installedVersion != null && !ModuleUpdate.isUpdate(
             module.version,
             module.versionCode,
@@ -711,36 +659,53 @@ internal fun RepoModuleRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .heightIn(min = 48.dp)
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             Modifier
                 .weight(1f)
-                .clip(xpShape(8.dp))
-                .clickable { onOpen() }
                 .padding(start = 0.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    module.name,
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    formatVersion(module.version),
+                    style = MiuixTheme.textStyles.footnote1.tabularNumbers(),
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
             Text(
-                module.name,
-                style = MaterialTheme.typography.bodyLarge,
+                module.packageName,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                module.packageName + " · " + module.version,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (module.author.isNotBlank()) {
                     Text(
                         module.author,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = if (onAuthor != null) {
-                            MaterialTheme.colorScheme.primary
+                            MiuixTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -748,43 +713,90 @@ internal fun RepoModuleRow(
                     )
                     Text(
                         " · ",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                val parts = mutableListOf<String>()
-                if (module.updateTime > 0L) parts.add(formatTime(module.updateTime))
-                if (state.isNotBlank()) parts.add(state)
-                if (parts.isNotEmpty()) {
+                if (module.updateTime > 0L) {
                     Text(
-                        parts.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        formatTime(module.updateTime),
+                        style = MiuixTheme.textStyles.footnote2.tabularNumbers(),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                    )
+                    if (state.isNotBlank()) {
+                        Text(
+                            " · ",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                if (state.isNotBlank()) {
+                    Text(
+                        state,
+                        style = MiuixTheme.textStyles.footnote2,
+                        fontWeight = if (state == "可更新") FontWeight.Medium else FontWeight.Normal,
+                        color = if (state == "可更新") {
+                            MiuixTheme.colorScheme.primary
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        },
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(12.dp))
         var buttonCenter by remember { mutableStateOf(Offset.Zero) }
-        TextButton(
-            onClick = { onAction(buttonCenter) },
-            enabled = !downloading,
-            modifier = Modifier.onGloballyPositioned { coords ->
-                buttonCenter = Offset(
-                    coords.positionInRoot().x + coords.size.width / 2f,
-                    coords.positionInRoot().y + coords.size.height / 2f,
+        if (downloading) {
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                DownloadProgressRing(downloadProgress ?: { 0 })
+            }
+        } else {
+            val pillContainer = if (cached) {
+                MiuixTheme.colorScheme.primaryContainer
+            } else {
+                MiuixTheme.colorScheme.primary
+            }
+            val pillContent = if (cached) {
+                MiuixTheme.colorScheme.onPrimaryContainer
+            } else {
+                MiuixTheme.colorScheme.onPrimary
+            }
+            Box(
+                Modifier
+                    .onGloballyPositioned { coords ->
+                        buttonCenter = Offset(
+                            coords.positionInRoot().x + coords.size.width / 2f,
+                            coords.positionInRoot().y + coords.size.height / 2f,
+                        )
+                    }
+                    .heightIn(min = 48.dp)
+                    .clip(xpShape(16.dp))
+                    .background(pillContainer)
+                    .clickable { onAction(buttonCenter) }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (cached) "安装" else "下载",
+                    style = MiuixTheme.textStyles.button,
+                    color = pillContent,
+                    maxLines = 1,
+                    softWrap = false,
                 )
-            },
-        ) {
-            Text(if (downloading) "下载中" else if (cached) "去安装" else "下载")
+            }
         }
     }
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 20.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -816,9 +828,9 @@ private fun RepoFilterSheet(
         Spacer(Modifier.height(12.dp))
         PanelRow("框架支持") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(shape = CircleShape, selected = chip89, onClick = { onChip89(!chip89) }, label = { Text("XP89") })
-                FilterChip(shape = CircleShape, selected = chip100, onClick = { onChip100(!chip100) }, label = { Text("XP100") })
-                FilterChip(shape = CircleShape, selected = chipLsp, onClick = { onChipLsp(!chipLsp) }, label = { Text("LSPatch") })
+                Chip("XP89", chip89, { onChip89(!chip89) })
+                Chip("XP100", chip100, { onChip100(!chip100) })
+                Chip("LSPatch", chipLsp, { onChipLsp(!chipLsp) })
             }
         }
         PanelRow("更新时间") {
@@ -829,19 +841,21 @@ private fun RepoFilterSheet(
                     30 -> 2
                     else -> 0
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) { index -> onRecentDays(listOf(0, 7, 30)[index]) }
         }
         PanelRow("安装状态") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 listOf(0 to "已安装", 1 to "可更新", 2 to "已下载", 3 to "未安装").forEach { (code, label) ->
-                    FilterChip(
-                        shape = CircleShape,
+                    Chip(
+                        text = label,
                         selected = code in statuses,
                         onClick = {
                             onStatuses(if (code in statuses) statuses - code else statuses + code)
                         },
-                        label = { Text(label) },
                     )
                 }
             }
@@ -850,52 +864,77 @@ private fun RepoFilterSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     scopeTarget?.let { "作用目标：" + scopeLabel(it) } ?: "未选择",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (scopeTarget != null) {
+                        MiuixTheme.colorScheme.onSurface
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (scopeTarget != null) {
-                    Text(
-                        "清除",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
+                    Box(
+                        Modifier
+                            .heightIn(min = 48.dp)
                             .clip(xpShape(8.dp))
                             .clickable { onClearScope() }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                    )
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "清除",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                 }
-                Text(
-                    "选择",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
+                Box(
+                    Modifier
+                        .heightIn(min = 48.dp)
                         .clip(xpShape(8.dp))
                         .clickable { onPickScope() }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "选择",
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
             }
         }
         PanelRow("作者") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    authorFilter ?: "未筛选（点击列表中的作者名可筛选）",
-                    style = MaterialTheme.typography.bodyMedium,
+                    authorFilter ?: "未筛选",
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (authorFilter != null) {
+                        MiuixTheme.colorScheme.onSurface
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (authorFilter != null) {
-                    Text(
-                        "清除",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
+                    Box(
+                        Modifier
+                            .heightIn(min = 48.dp)
                             .clip(xpShape(8.dp))
                             .clickable { onClearAuthor() }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                    )
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "清除",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                 }
             }
         }
@@ -903,7 +942,7 @@ private fun RepoFilterSheet(
             SegmentedControl(
                 options = listOf("基本信息", "含 README 全文"),
                 selectedIndex = if (broadSearch) 1 else 0,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) { index -> onBroadSearch(index == 1) }
         }
     }
@@ -911,12 +950,12 @@ private fun RepoFilterSheet(
 
 @Composable
 private fun PanelRow(label: String, content: @Composable () -> Unit) {
-    Column(Modifier.padding(vertical = 5.dp)) {
+    Column(Modifier.padding(vertical = 8.dp)) {
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 5.dp),
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(bottom = 8.dp),
         )
         content()
     }
@@ -950,8 +989,8 @@ internal fun DownloadsScreen(
         ) {
             Text(
                 "将删除 " + entries.size + " 个已下载的模块安装包（约 " +
-                    formatSize(entries.sumOf { it.size }) + "），已安装的模块不受影响。",
-                style = MaterialTheme.typography.bodySmall,
+                    readableSize(entries.sumOf { it.size }) + "），已安装的模块不受影响。",
+                style = MiuixTheme.textStyles.footnote1.tabularNumbers(),
             )
         }
     }
@@ -960,86 +999,104 @@ internal fun DownloadsScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "共 " + entries.size + " 个 · " + formatSize(entries.sumOf { it.size }),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "共 " + entries.size + " 个 · " + readableSize(entries.sumOf { it.size }),
+                style = MiuixTheme.textStyles.footnote1.tabularNumbers(),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty()) {
-                Text("全部清理")
-            }
+            MiuixTextButton(
+                text = "全部清理",
+                onClick = { confirmClear = true },
+                enabled = entries.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
         }
         LazyColumn(
             state = io.xpatch.ui.util.rememberPageScrollState(),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            contentPadding = PaddingValues(bottom = rememberListBottomPadding(false)),
         ) {
             if (entries.isEmpty()) {
-                item { EmptyState("还没有下载过模块") }
                 item {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        OutlinedButton(onClick = onOpenRepo) {
-                            Text("去仓库逛逛")
-                        }
+                    EmptyState("还没有下载过模块") {
+                        MiuixTextButton(text = "去仓库逛逛", onClick = onOpenRepo, modifier = Modifier.heightIn(min = 48.dp))
                     }
                 }
             } else {
-                items(entries, key = { it.key }) { entry ->
+                items(
+                    items = entries,
+                    key = { it.key },
+                    contentType = { "downloadEntry" },
+                ) { entry ->
                     val module = modulesByPackage[entry.packageName]
                     val installed = snapshot.versionNameOf(entry.packageName)
                     val code = snapshot.versionCodeOf(entry.packageName)
                     val outdated = module != null &&
                         ModuleUpdate.isUpdate(module.version, module.versionCode, installed, code)
-                    Column(
+                    MiuixCard(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
                     ) {
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(xpShape(8.dp))
-                                .clickable(enabled = module != null) { module?.let(onOpenDetail) }
-                                .padding(vertical = 2.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         ) {
-                            Text(
-                                module?.name ?: entry.fileName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val status = if (!installed.isNullOrBlank()) "已安装(" + installed + ")" else "未安装"
-                            val meta = mutableListOf<String>()
-                            meta.add("v" + entry.version)
-                            meta.add(formatSize(entry.size))
-                            meta.add(formatTime(entry.time))
-                            meta.add(status)
-                            if (outdated) meta.add("仓库已有 " + module.version)
-                            Text(
-                                meta.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(onClick = { onDelete(entry) }, enabled = !busy) {
-                                Text("删除", color = MaterialTheme.colorScheme.error)
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(xpShape(8.dp))
+                                    .clickable(enabled = module != null) { module?.let(onOpenDetail) }
+                                    .padding(vertical = 2.dp),
+                            ) {
+                                Text(
+                                    module?.name ?: entry.fileName,
+                                    style = MiuixTheme.textStyles.body1,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val status = if (!installed.isNullOrBlank()) "已安装(" + formatVersion(installed) + ")" else "未安装"
+                                val meta = mutableListOf<String>()
+                                meta.add(formatVersion(entry.version))
+                                meta.add(readableSize(entry.size))
+                                meta.add(formatTime(entry.time))
+                                meta.add(status)
+                                if (outdated) meta.add("仓库已有 " + formatVersion(module.version))
+                                Text(
+                                    meta.joinToString(" · "),
+                                    style = MiuixTheme.textStyles.footnote2.tabularNumbers(),
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
                             }
-                            TextButton(onClick = { onInstall(entry) }, enabled = !busy) {
-                                Text("安装")
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MiuixTextButton(
+                                    text = "删除",
+                                    onClick = { onDelete(entry) },
+                                    enabled = !busy,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    colors = ButtonDefaults.textButtonColors(
+                                        textColor = MiuixTheme.colorScheme.error,
+                                    ),
+                                )
+                                Spacer(Modifier.weight(1f))
+                                MiuixButton(
+                                    onClick = { onInstall(entry) },
+                                    enabled = !busy,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text("安装")
+                                }
                             }
                         }
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 20.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                    )
                 }
             }
         }
@@ -1063,11 +1120,7 @@ internal fun RepoDetailScreen(
 ) {
     val installedMatch = installed != null &&
         !ModuleUpdate.isUpdate(module.version, module.versionCode, installed, installedVersionCode)
-    val actionLabel = when {
-        installed != null && installedMatch -> "已安装"
-        cached -> "去下载管理安装"
-        else -> "下载到下载管理"
-    }
+    val actionLabel = if (cached) "安装" else "下载"
     val blocks = rememberMarkdownBlocks(readme)
     var showVersions by remember { mutableStateOf(false) }
     if (showVersions) {
@@ -1091,46 +1144,51 @@ internal fun RepoDetailScreen(
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             item(key = "detail:header") {
-                Card(
+                MiuixCard(
                     Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    shape = ShapeTokens.card,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 12.dp, bottom = 12.dp),
                 ) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text(module.name, style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(6.dp))
+                    Column(Modifier.padding(16.dp)) {
+                        Text(module.name, style = MiuixTheme.textStyles.headline2)
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             module.packageName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "版本 " + module.version,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                formatVersion(module.version),
+                                style = MiuixTheme.textStyles.footnote1.tabularNumbers(),
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.primary,
                             )
                             if (module.author.isNotBlank()) {
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     module.author,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                         if (installed != null) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                "已安装 " + installed + if (installedMatch) " · 已是最新" else " · 可更新",
-                                style = MaterialTheme.typography.labelMedium,
+                                "已安装 " + formatVersion(installed) + if (installedMatch) " · 已是最新" else " · 可更新",
+                                style = MiuixTheme.textStyles.footnote1.tabularNumbers(),
+                                fontWeight = if (installedMatch) FontWeight.Normal else FontWeight.Medium,
                                 color = if (installedMatch) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 } else {
-                                    MaterialTheme.colorScheme.primary
+                                    MiuixTheme.colorScheme.primary
                                 },
                             )
                         }
@@ -1138,11 +1196,11 @@ internal fun RepoDetailScreen(
                         if (module.createTime > 0L) times.add("创建 " + formatTime(module.createTime))
                         if (module.updateTime > 0L) times.add("更新 " + formatTime(module.updateTime))
                         if (times.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 times.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote2.tabularNumbers(),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     }
@@ -1155,46 +1213,55 @@ internal fun RepoDetailScreen(
 
             if (onLoadVersions != null) {
                 item(key = "detail:versions") {
-                    Row(
+                    MiuixCard(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                            .clip(xpShape(10.dp))
-                            .clickable {
-                                showVersions = true
-                                if (versions.isEmpty() && !versionsLoading) onLoadVersions()
-                            }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
                     ) {
-                        Text(
-                            "历史版本",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "查看",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(xpShape(16.dp))
+                                .clickable {
+                                    showVersions = true
+                                    if (versions.isEmpty() && !versionsLoading) onLoadVersions()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "历史版本",
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                null,
+                                Modifier.size(20.dp),
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
                     }
                 }
             }
 
             if (module.summary.isNotBlank()) {
                 item(key = "detail:summary") {
-                    Column(Modifier.padding(horizontal = 20.dp)) {
-                        Text(
-                            "简介",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.height(6.dp))
+                    GroupHeader("简介")
+                    MiuixCard(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                    ) {
                         Text(
                             module.summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(16.dp),
                         )
                     }
                 }
@@ -1202,37 +1269,31 @@ internal fun RepoDetailScreen(
 
             if (!readme.isNullOrBlank()) {
                 item(key = "detail:readme") {
-                    Text(
-                        "说明",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
-                    )
+                    GroupHeader("说明")
                 }
                 markdownItems(blocks)
             }
         }
-        Button(
+        MiuixButton(
             onClick = onAction,
             enabled = !busy,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp)
+                .padding(top = 12.dp, bottom = 8.dp)
                 .height(52.dp),
-            shape = xpShape(16.dp),
+            cornerRadius = 16.dp,
         ) {
-            if (busy) PulsingDots() else Text(actionLabel)
+            if (busy) Spinner(color = MiuixTheme.colorScheme.onPrimary) else Text(actionLabel)
         }
-        OutlinedButton(
+        MiuixTextButton(
+            text = "在仓库中查看",
             onClick = onOpenStore,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                .padding(start = 12.dp, end = 12.dp, bottom = 16.dp)
                 .height(48.dp),
-            shape = xpShape(16.dp),
-        ) {
-            Text("在仓库中查看")
-        }
+        )
     }
 }
 
@@ -1259,7 +1320,7 @@ private fun RepoVersionsDialog(
                         .padding(vertical = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PulsingDots()
+                    Spinner()
                 }
             }
             versions.isEmpty() -> {
@@ -1271,37 +1332,39 @@ private fun RepoVersionsDialog(
                 ) {
                     Text(
                         "没有可用的历史版本",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.height(10.dp))
-                    OutlinedButton(onClick = onRetry) { Text("重新加载") }
+                    MiuixTextButton(text = "重新加载", onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp))
                 }
             }
             else -> {
                 versions.forEachIndexed { index, version ->
                     if (index > 0) {
                         HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.3f),
                         )
                     }
                     val isCurrent = version.version == currentVersion
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(xpShape(8.dp))
                             .clickable(enabled = !busy && !isCurrent) { onPick(version) }
-                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "v" + version.version,
-                                style = MaterialTheme.typography.bodyMedium,
+                                formatVersion(version.version),
+                                style = MiuixTheme.textStyles.body2.tabularNumbers(),
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isCurrent) {
-                                    MaterialTheme.colorScheme.primary
+                                    MiuixTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                    MiuixTheme.colorScheme.onSurface
                                 },
                             )
                             val meta = mutableListOf<String>()
@@ -1310,21 +1373,33 @@ private fun RepoVersionsDialog(
                             if (meta.isNotEmpty()) {
                                 Text(
                                     meta.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote2.tabularNumbers(),
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                         }
                         if (!isCurrent) {
                             Text(
                                 "下载",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontWeight = FontWeight.Medium,
                                 color = if (busy) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 } else {
-                                    MaterialTheme.colorScheme.primary
+                                    MiuixTheme.colorScheme.onPrimaryContainer
                                 },
-                                modifier = Modifier.padding(end = 4.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .clip(xpShape(14.dp))
+                                    .background(
+                                        if (busy) {
+                                            MiuixTheme.colorScheme.surfaceContainerHigh
+                                        } else {
+                                            MiuixTheme.colorScheme.primaryContainer
+                                        },
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
                     }
@@ -1337,54 +1412,35 @@ private fun RepoVersionsDialog(
 @Composable
 private fun CompatibilityCard(module: RepoStore.RepoModule) {
     val scopes = (module.scope89 + module.scope100).distinct()
-    Column(Modifier.padding(horizontal = 20.dp)) {
-        Text("兼容性", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TagBadge("XP89", module.supports89)
-            TagBadge("XP100", module.supports100)
-            TagBadge("LSPatch≤" + module.lspMax, module.lspMax > 0)
-            TagBadge("Legacy≤" + module.legacyMax, module.legacyMax > 0)
-        }
-        if (scopes.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "作用域 " + scopes.size + " 个：" + scopes.take(8).joinToString("、") +
-                    if (scopes.size > 8) " 等" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val supports = mutableListOf<String>()
+    if (module.supports89) supports.add("XP89")
+    if (module.supports100) supports.add("XP100")
+    if (module.lspMax > 0) supports.add("LSPatch≤" + module.lspMax)
+    if (module.legacyMax > 0) supports.add("Legacy≤" + module.legacyMax)
+    GroupHeader("兼容性")
+    MiuixCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 12.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            if (supports.isNotEmpty()) {
+                Text(
+                    supports.joinToString(" · "),
+                    style = MiuixTheme.textStyles.footnote1.tabularNumbers(),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            if (scopes.isNotEmpty()) {
+                if (supports.isNotEmpty()) Spacer(Modifier.height(10.dp))
+                Text(
+                    "作用域 " + scopes.size + " 个：" + scopes.take(8).joinToString("、") +
+                        if (scopes.size > 8) " 等" else "",
+                    style = MiuixTheme.textStyles.footnote1.tabularNumbers(),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
     }
-}
-
-@Composable
-private fun TagBadge(text: String, enabled: Boolean) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.Medium,
-        color = if (enabled) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-        },
-        modifier = Modifier
-            .background(
-                if (enabled) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                } else {
-                    Color.Gray.copy(alpha = 0.08f)
-                },
-                xpShape(8.dp),
-            )
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-    )
-}
-
-private fun formatSize(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> "%.1f GB".format(bytes / 1073741824.0)
-    bytes >= 1L shl 20 -> "%.1f MB".format(bytes / 1048576.0)
-    bytes >= 1L shl 10 -> "%.1f KB".format(bytes / 1024.0)
-    else -> bytes.toString() + " B"
 }

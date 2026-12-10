@@ -1,5 +1,4 @@
 package io.xpatch.ui.components
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,9 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -36,13 +32,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import io.xpatch.ui.theme.LocalMiuix
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.xpShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 internal data class PatchProgress(
     val running: Boolean,
     val progress: Int,
@@ -61,17 +58,11 @@ internal fun PatchProgressDialog(
     onDismiss: () -> Unit,
 ) {
     val done = !state.running
-    val miuix = LocalMiuix.current
-    val surface = if (miuix) MiuixTheme.colorScheme.surfaceContainer
-    else MaterialTheme.colorScheme.surface
-    val onSurface = if (miuix) MiuixTheme.colorScheme.onSurface
-    else MaterialTheme.colorScheme.onSurface
-    val secondary = if (miuix) MiuixTheme.colorScheme.onSurfaceVariantSummary
-    else MaterialTheme.colorScheme.onSurfaceVariant
-    val primary = if (miuix) MiuixTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.primary
-    val error = if (miuix) MiuixTheme.colorScheme.error
-    else MaterialTheme.colorScheme.error
+    val surface = MiuixTheme.colorScheme.surfaceContainer
+    val onSurface = MiuixTheme.colorScheme.onSurface
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val primary = MiuixTheme.colorScheme.primary
+    val error = MiuixTheme.colorScheme.error
 
     Dialog(
         onDismissRequest = { if (done) onDismiss() },
@@ -97,8 +88,10 @@ internal fun PatchProgressDialog(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(xpShape(2.dp)),
-                color = if (failed != null) error else primary,
-                trackColor = secondary.copy(alpha = 0.2f),
+                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                    foregroundColor = if (failed != null) error else primary,
+                    backgroundColor = secondary.copy(alpha = 0.2f),
+                ),
             )
             Spacer(Modifier.height(12.dp))
             TypewriterLogs(state.logs, secondary, primary)
@@ -108,7 +101,7 @@ internal fun PatchProgressDialog(
                     if (!resultPath.isNullOrBlank()) {
                         Text(
                             resultPath,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             color = secondary,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -127,7 +120,7 @@ internal fun PatchProgressDialog(
                 } else {
                     Text(
                         failed,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = error,
                     )
                     Spacer(Modifier.height(10.dp))
@@ -166,26 +159,26 @@ private fun PatchHeader(
         else -> state.title
     }
     val accent = when {
-        failed != null -> MaterialTheme.colorScheme.error
+        failed != null -> MiuixTheme.colorScheme.error
         else -> primary
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             header,
-            style = MaterialTheme.typography.titleMedium,
+            style = MiuixTheme.textStyles.headline2,
             fontWeight = FontWeight.Medium,
             color = onSurface,
             modifier = Modifier.weight(1f),
         )
         Text(
             formatElapsed(elapsed),
-            style = MaterialTheme.typography.labelMedium,
+            style = MiuixTheme.textStyles.footnote1,
             color = secondary,
         )
         Spacer(Modifier.width(10.dp))
         Text(
             state.progress.coerceIn(0, 100).toString() + "%",
-            style = MaterialTheme.typography.labelMedium,
+            style = MiuixTheme.textStyles.footnote1,
             fontWeight = FontWeight.SemiBold,
             color = accent,
         )
@@ -258,7 +251,7 @@ private fun TypewriterLogs(
             val fresh = index == shown - 1
             Text(
                 line,
-                style = MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 color = if (fresh) primary else secondary,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -292,7 +285,7 @@ private fun ActionLabel(
 ) {
     Text(
         text,
-        style = MaterialTheme.typography.labelLarge,
+        style = MiuixTheme.textStyles.body2,
         color = color,
         modifier = Modifier
             .clip(xpShape(10.dp))

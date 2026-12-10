@@ -1,5 +1,5 @@
 package io.xpatch.ui.screens
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,32 +12,60 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.xpatch.data.SignatureStore
+import io.xpatch.ui.components.DialogAction
 import io.xpatch.ui.components.EmptyState
+import io.xpatch.ui.components.XPatchDialog
 import io.xpatch.ui.components.GroupHeader
-import io.xpatch.ui.components.appTextFieldColors
-import io.xpatch.ui.theme.LocalMiuix
-import io.xpatch.ui.theme.ShapeTokens
+import io.xpatch.ui.theme.PagePad
+import io.xpatch.ui.theme.Radius
+import io.xpatch.ui.theme.Space
 import io.xpatch.ui.theme.xpShape
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+private enum class ImportKind { Single, Pair }
+
+private enum class Slot(val label: String) {
+    Keystore("密钥库文件"),
+    Cert("证书文件"),
+    PrivateKey("私钥文件"),
+}
+
+private data class StagedFile(val file: java.io.File, val name: String)
+
+private sealed class ImportPhase {
+    data class Working(val progress: Int, val logs: List<String>) : ImportPhase()
+    data class Done(val name: String, val logs: List<String>) : ImportPhase()
+    data class Failed(val reason: String, val logs: List<String>) : ImportPhase()
+}
 
 @Composable
 internal fun SignaturesScreen(
@@ -46,119 +74,129 @@ internal fun SignaturesScreen(
     onSelect: (SignatureStore.Profile) -> Unit,
     onDelete: (SignatureStore.Profile) -> Unit,
     onOpenPicker: () -> Unit,
+    onImported: () -> Unit,
 ) {
-    val miuix = LocalMiuix.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val builtin = profiles.filter { it.kind == SignatureStore.Kind.BUILTIN }
     val custom = profiles.filter { it.kind == SignatureStore.Kind.CUSTOM }
 
     val store = remember { SignatureStore(context) }
-    var pickKeystore by remember { mutableStateOf(false) }
-    var pickCert by remember { mutableStateOf(false) }
-    var pendingKeyFile by remember { mutableStateOf<java.io.File?>(null) }
-    var pendingCertFile by remember { mutableStateOf<java.io.File?>(null) }
+    val scope = rememberCoroutineScope()
+    var kind by remember { mutableStateOf<ImportKind?>(null) }
+    var staged by remember { mutableStateOf<Map<Slot, StagedFile>>(emptyMap()) }
+    var dialogOpen by remember { mutableStateOf(false) }
+    var phase by remember { mutableStateOf<ImportPhase?>(null) }
     var importName by remember { mutableStateOf("") }
     var importPassword by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
-    var importBusy by remember { mutableStateOf(false) }
+    var pickTarget by remember { mutableStateOf<Slot?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<SignatureStore.Profile?>(null) }
 
-    fun tmpCopy(uri: android.net.Uri): java.io.File? = runCatching {
-        val out = java.io.File(context.cacheDir, "sig_import_" + System.currentTimeMillis())
+    fun tmpCopy(uri: android.net.Uri): StagedFile? = runCatching {
+        val out = java.io.File(context.cacheDir, "sig_import_" + System.currentTimeMillis() + "_" + System.nanoTime())
         context.contentResolver.openInputStream(uri)?.use { input ->
             out.outputStream().use { output -> input.copyTo(output) }
         } ?: return null
-        out
+        var displayName: String? = null
+        context.contentResolver.query(
+            uri,
+            arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) displayName = cursor.getString(0)
+        }
+        StagedFile(
+            file = out,
+            name = displayName?.takeIf { it.isNotBlank() }
+                ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                ?: "所选文件",
+        )
     }.getOrNull()
 
-    val keystorePicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        pickKeystore = false
-        if (uri == null) return@rememberLauncherForActivityResult
-        val f = tmpCopy(uri)
-        if (f == null) {
-            importError = "读取所选文件失败"
-            return@rememberLauncherForActivityResult
-        }
-        pendingCertFile = null
-        pendingKeyFile = null
-        importName = f.nameWithoutExtension
-        importPassword = ""
-        importError = null
-        pickKeystore = false
-        pendingKeyFile = f
-    }
+    fun requiredSlots(): List<Slot> =
+        if (kind == ImportKind.Single) listOf(Slot.Keystore) else listOf(Slot.Cert, Slot.PrivateKey)
 
-    val certPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        pickCert = false
-        if (uri == null) return@rememberLauncherForActivityResult
-        val f = tmpCopy(uri)
-        if (f == null) {
-            importError = "读取证书文件失败"
-            return@rememberLauncherForActivityResult
-        }
-        pendingCertFile = f
-    }
+    fun missingSlot(): Slot? = requiredSlots().firstOrNull { it !in staged }
 
-    val keyPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val f = tmpCopy(uri)
-        if (f == null) {
-            importError = "读取私钥文件失败"
-            return@rememberLauncherForActivityResult
-        }
-        pendingKeyFile = f
-        if (pendingCertFile != null) {
-            importName = pendingCertFile?.nameWithoutExtension ?: ""
-            importPassword = ""
-            importError = null
-        }
-    }
-
-    fun doImport() {
-        if (importBusy) return
-        val name = importName.trim()
-        if (name.isEmpty()) {
-            importError = "请输入签名名称"
-            return
-        }
-        importBusy = true
-        importError = null
-        val cert = pendingCertFile
-        val key = pendingKeyFile
-        val saved = if (cert != null && key != null) {
-            runCatching { store.importKeystore(name, key, importPassword, cert, key) }
-        } else if (key != null) {
-            runCatching { store.importKeystore(name, key, importPassword, null, null) }
-        } else {
-            runCatching { store.importKeystore(name, java.io.File(""), importPassword, null, null) }
-                .recoverCatching { throw IllegalStateException("缺少签名文件") }
-        }
-        importBusy = false
-        saved.onSuccess { profile ->
-            onSelect(profile)
-            pendingKeyFile = null
-            pendingCertFile = null
-            importName = ""
-            importPassword = ""
-            importError = null
-            pickKeystore = false
-        }.onFailure { e ->
-            importError = "导入失败：" + (e.message ?: "未知错误")
-        }
-    }
-
-    fun dismissImport() {
-        pickKeystore = false
-        pendingKeyFile = null
-        pendingCertFile = null
+    fun resetImport() {
+        staged.values.forEach { it.file.delete() }
+        staged = emptyMap()
+        kind = null
+        dialogOpen = false
+        phase = null
         importName = ""
         importPassword = ""
         importError = null
+    }
+
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val target = pickTarget
+        pickTarget = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val copy = withContext(Dispatchers.IO) { tmpCopy(uri) }
+            if (copy == null) {
+                importError = "读取所选文件失败"
+                dialogOpen = true
+                return@launch
+            }
+            kind = if (target == Slot.Keystore) ImportKind.Single else ImportKind.Pair
+            staged[target]?.file?.delete()
+            staged = staged + (target to copy)
+            if (importName.isBlank()) importName = java.io.File(copy.name).nameWithoutExtension
+            importError = null
+            if (phase is ImportPhase.Failed) phase = null
+            dialogOpen = true
+        }
+    }
+
+    fun launchPick(target: Slot) {
+        pickTarget = target
+        picker.launch(arrayOf("*/*"))
+    }
+
+    fun startImport() {
+        if (phase is ImportPhase.Working) return
+        val name = importName.trim()
+        importError = null
+        phase = ImportPhase.Working(0, emptyList())
+        val password = importPassword
+        val files = staged
+        scope.launch {
+            var logs = emptyList<String>()
+            try {
+                val profile = withContext(Dispatchers.IO) {
+                    store.importSignature(
+                        name = name,
+                        password = password,
+                        singleFile = files[Slot.Keystore]?.file,
+                        certFile = files[Slot.Cert]?.file,
+                        keyFile = files[Slot.PrivateKey]?.file,
+                    ) { stepProgress, line ->
+                        withContext(Dispatchers.Main) {
+                            logs = logs + line
+                            phase = ImportPhase.Working(stepProgress, logs)
+                        }
+                    }
+                }
+                files.values.forEach { it.file.delete() }
+                staged = emptyMap()
+                phase = ImportPhase.Done(profile.name, logs)
+                onImported()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                phase = ImportPhase.Failed(
+                    e.message?.takeIf { it.isNotBlank() } ?: "导入失败，请检查文件与密码后重试",
+                    logs,
+                )
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -167,161 +205,308 @@ internal fun SignaturesScreen(
             state = io.xpatch.ui.util.rememberPageScrollState(),
             contentPadding = PaddingValues(bottom = io.xpatch.ui.util.rememberListBottomPadding(false)),
         ) {
-            item { GroupHeader("内置签名（兼容 FPA/NP）") }
-            if (miuix) {
+            item { GroupHeader("内置签名") }
+
                 item {
                     SignatureCard(builtin) { profile ->
                         SignatureRow(profile, profile.id == defaultId, onSelect, null)
                     }
                 }
-            } else {
-                items(builtin, key = { it.id }) { profile ->
-                    SignatureRow(profile, profile.id == defaultId, onSelect, null)
-                }
-            }
+
             item { GroupHeader("自定义签名") }
             if (custom.isEmpty()) {
-                item { EmptyState("还没有自定义签名") }
-            } else if (miuix) {
                 item {
-                    SignatureCard(custom) { profile ->
-                        SignatureRow(profile, profile.id == defaultId, onSelect) { onDelete(profile) }
+                    MiuixCard(
+                        modifier = Modifier
+                            .padding(horizontal = PagePad.container)
+                            .padding(bottom = Space.m),
+                    ) {
+                        EmptyState("还没有自定义签名")
                     }
                 }
-            } else {
-                items(custom, key = { it.id }) { profile ->
-                    SignatureRow(profile, profile.id == defaultId, onSelect) { onDelete(profile) }
+            } else
+                item {
+                    SignatureCard(custom) { profile ->
+                        SignatureRow(profile, profile.id == defaultId, onSelect) { pendingDelete = profile }
+                    }
+                }
+
+        }
+        if (dialogOpen) {
+            val currentPhase = phase
+            val missing = missingSlot()
+            val passwordLabel = if (kind == ImportKind.Single) "文件密码（无密码留空）" else "私钥密码（无密码留空）"
+            val title = when (currentPhase) {
+                is ImportPhase.Working -> "正在处理密钥"
+                is ImportPhase.Done -> "已保存"
+                is ImportPhase.Failed -> "导入失败"
+                null -> if (missing != null) {
+                    "还缺" + missing.label
+                } else if (kind == ImportKind.Single) {
+                    "导入签名文件"
+                } else {
+                    "导入证书与私钥"
+                }
+            }
+            val actions = when (currentPhase) {
+                is ImportPhase.Working -> emptyList()
+                is ImportPhase.Done -> listOf(
+                    DialogAction("再导入一个") {
+                        resetImport()
+                        menuOpen = true
+                    },
+                    DialogAction("确定") { resetImport() },
+                )
+                is ImportPhase.Failed -> listOf(
+                    DialogAction("取消") { resetImport() },
+                    DialogAction("重试") { startImport() },
+                )
+                null -> if (missing != null) {
+                    listOf(
+                        DialogAction("取消") { resetImport() },
+                        DialogAction("选择" + missing.label) { launchPick(missing) },
+                    )
+                } else {
+                    listOf(
+                        DialogAction("取消") { resetImport() },
+                        DialogAction("导入", enabled = importName.isNotBlank()) { startImport() },
+                    )
+                }
+            }
+            XPatchDialog(
+                onDismiss = { resetImport() },
+                title = title,
+                actions = actions,
+                dismissible = currentPhase !is ImportPhase.Working,
+            ) {
+                when (currentPhase) {
+                    is ImportPhase.Working -> {
+                        Text(
+                            "正在处理密钥与校验",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(Space.m))
+                        ImportProgress(currentPhase.progress)
+                        Spacer(Modifier.height(Space.m))
+                        ImportLogList(currentPhase.logs)
+                    }
+                    is ImportPhase.Done -> {
+                        Text(
+                            "「" + currentPhase.name + "」已保存",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(Space.m))
+                        ImportProgress(100)
+                        Spacer(Modifier.height(Space.m))
+                        ImportLogList(currentPhase.logs)
+                    }
+                    is ImportPhase.Failed -> {
+                        Text(
+                            currentPhase.reason,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.height(Space.m))
+                        requiredSlots().forEach { slot ->
+                            StagedRow(slot.label, staged[slot]) { launchPick(slot) }
+                        }
+                        Spacer(Modifier.height(Space.s))
+                        PasswordField(importPassword, { importPassword = it }, passwordLabel)
+                        Spacer(Modifier.height(Space.m))
+                        ImportLogList(currentPhase.logs)
+                    }
+                    null -> {
+                        requiredSlots().forEach { slot ->
+                            StagedRow(slot.label, staged[slot]) { launchPick(slot) }
+                        }
+                        if (missing != null) {
+                            Spacer(Modifier.height(Space.s))
+                            Text(
+                                "还缺" + missing.label,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        } else {
+                            Spacer(Modifier.height(Space.m))
+                            MiuixTextField(
+                                value = importName,
+                                onValueChange = { importName = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = "签名名称",
+                                useLabelAsPlaceholder = true,
+                                singleLine = true,
+                            )
+                            Spacer(Modifier.height(Space.s))
+                            PasswordField(importPassword, { importPassword = it }, passwordLabel)
+                            Spacer(Modifier.height(Space.xs))
+                            Text(
+                                if (kind == ImportKind.Single) "格式：BKS / PKCS12 / JKS" else "证书 DER / PEM，私钥 PKCS8",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        val errorText = importError
+                        if (errorText != null) {
+                            Spacer(Modifier.height(Space.s))
+                            Text(
+                                errorText,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
             }
         }
-        if (pickKeystore && pendingKeyFile != null) {
-            ImportFormCard(
-                title = "导入签名文件",
-                nameLabel = "签名名称",
-                nameValue = importName,
-                onNameChange = { importName = it },
-                passwordLabel = "文件密码（无密码留空）",
-                passwordValue = importPassword,
-                onPasswordChange = { importPassword = it },
-                hint = "格式：PKCS12 / JKS / BKS",
-                error = importError,
-                busy = importBusy,
-                onConfirm = { doImport() },
-                onDismiss = { dismissImport() },
-            )
+        pendingDelete?.let { profile ->
+            XPatchDialog(
+                onDismiss = { pendingDelete = null },
+                title = "删除签名",
+                actions = listOf(
+                    DialogAction("取消") { pendingDelete = null },
+                    DialogAction("删除", destructive = true) {
+                        pendingDelete = null
+                        onDelete(profile)
+                    },
+                ),
+            ) {
+                Text(
+                    profile.name,
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(Space.s))
+                Text(
+                    "删除后无法恢复，可重新导入该签名文件",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
-        if (pendingCertFile != null && pendingKeyFile != null) {
-            ImportFormCard(
-                title = "导入证书与私钥",
-                nameLabel = "签名名称",
-                nameValue = importName,
-                onNameChange = { importName = it },
-                passwordLabel = "私钥密码（无密码留空）",
-                passwordValue = importPassword,
-                onPasswordChange = { importPassword = it },
-                hint = "证书 DER / PEM，私钥 PKCS8",
-                error = importError,
-                busy = importBusy,
-                onConfirm = { doImport() },
-                onDismiss = { dismissImport() },
-            )
-        }
-        var menuOpen by remember { mutableStateOf(false) }
         Box {
             ExtendenAddButton(
                 onClick = {
-                    if (pendingCertFile != null && pendingKeyFile == null) {
-                        pickCert = true
-                        keyPicker.launch(arrayOf("*/*"))
-                    } else {
-                        menuOpen = true
-                    }
+                    if (!dialogOpen) menuOpen = true
                 },
             )
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text("导入 keystore 文件（p12 / jks / bks）") },
-                    onClick = {
-                        menuOpen = false
-                        pendingCertFile = null
-                        pendingKeyFile = null
-                        pickKeystore = false
-                        keystorePicker.launch(arrayOf("*/*"))
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("导入证书 + 私钥（der / pem + pk8）") },
-                    onClick = {
-                        menuOpen = false
-                        pendingCertFile = null
-                        pendingKeyFile = null
-                        pickCert = true
-                        certPicker.launch(arrayOf("*/*"))
-                    },
-                )
+            WindowListPopup(
+                show = menuOpen,
+                onDismissRequest = { menuOpen = false },
+            ) {
+                ListPopupColumn {
+                    val options = listOf(
+                        "导入 keystore 文件（key / p12 / jks / bks）",
+                        "导入证书 + 私钥（der / pem + pk8）",
+                    )
+                    options.forEachIndexed { index, label ->
+                        DropdownImpl(
+                            text = label,
+                            optionSize = options.size,
+                            isSelected = false,
+                            index = index,
+                            onSelectedIndexChange = {
+                                menuOpen = false
+                                resetImport()
+                                if (index == 0) {
+                                    kind = ImportKind.Single
+                                    launchPick(Slot.Keystore)
+                                } else {
+                                    kind = ImportKind.Pair
+                                    launchPick(Slot.Cert)
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ImportFormCard(
-    title: String,
-    nameLabel: String,
-    nameValue: String,
-    onNameChange: (String) -> Unit,
-    passwordLabel: String,
-    passwordValue: String,
-    onPasswordChange: (String) -> Unit,
-    hint: String,
-    error: String?,
-    busy: Boolean,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    MiuixCard(
-        modifier = Modifier
+private fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
+    MiuixTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = label,
+        useLabelAsPlaceholder = true,
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+    )
+}
+
+@Composable
+private fun StagedRow(label: String, staged: StagedFile?, onPick: () -> Unit) {
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Row(
+        Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(vertical = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(10.dp))
-            Text(nameLabel, style = MaterialTheme.typography.labelMedium)
-            androidx.compose.material3.TextField(
-                value = nameValue,
-                onValueChange = onNameChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = ShapeTokens.input,
-                colors = appTextFieldColors(),
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MiuixTheme.textStyles.footnote2, color = secondary)
+            Spacer(Modifier.height(Space.xxs))
+            Text(
+                staged?.name ?: "未选择",
+                style = MiuixTheme.textStyles.body2,
+                color = if (staged != null) MiuixTheme.colorScheme.onSurface else secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(8.dp))
-            Text(passwordLabel, style = MaterialTheme.typography.labelMedium)
-            androidx.compose.material3.TextField(
-                value = passwordValue,
-                onValueChange = onPasswordChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = ShapeTokens.input,
-                colors = appTextFieldColors(),
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (error != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(error, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onConfirm, enabled = !busy) {
-                    Text("导入")
-                }
-                Button(onClick = onDismiss, enabled = !busy) {
-                    Text("取消")
-                }
-            }
+        }
+        MiuixTextButton(text = if (staged == null) "选择" else "重选", onClick = onPick)
+    }
+}
+
+@Composable
+private fun ImportProgress(progress: Int) {
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val value = progress.coerceIn(0, 100)
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LinearProgressIndicator(
+            progress = { value / 100f },
+            modifier = Modifier
+                .weight(1f)
+                .height(4.dp)
+                .clip(xpShape(2.dp)),
+            colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                foregroundColor = MiuixTheme.colorScheme.primary,
+                backgroundColor = secondary.copy(alpha = 0.2f),
+            ),
+        )
+        Spacer(Modifier.width(Space.m))
+        Text(
+            value.toString() + "%",
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun ImportLogList(logs: List<String>) {
+    if (logs.isEmpty()) return
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(xpShape(10.dp))
+            .background(secondary.copy(alpha = 0.08f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        logs.forEachIndexed { index, line ->
+            if (index > 0) Spacer(Modifier.height(3.dp))
+            Text(line, style = MiuixTheme.textStyles.footnote2, color = secondary)
         }
     }
 }
@@ -333,8 +518,8 @@ private fun SignatureCard(
 ) {
     MiuixCard(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(horizontal = PagePad.container)
+            .padding(bottom = Space.m),
     ) {
         profiles.forEachIndexed { index, profile ->
             row(profile)
@@ -354,38 +539,48 @@ internal fun SignatureRow(
         Modifier
             .fillMaxWidth()
             .clickable { onSelect(profile) }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = PagePad.horizontal, vertical = Space.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Spacer(
+            Modifier
+                .width(4.dp)
+                .height(36.dp)
+                .clip(xpShape(2.dp))
+                .background(if (selected) MiuixTheme.colorScheme.primary else Color.Transparent),
+        )
+        Spacer(Modifier.width(Space.m))
         Column(Modifier.weight(1f)) {
             Text(
                 profile.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = FontWeight.Normal,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(Space.xxs))
             Text(
                 if (profile.kind == SignatureStore.Kind.BUILTIN) "内置" else "自定义",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
             )
         }
-        if (selected) {
-            Text("默认", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        }
         if (onDelete != null) {
-            Spacer(Modifier.width(12.dp))
             Text(
                 "删除",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.clickable { onDelete() },
+                style = MiuixTheme.textStyles.footnote1,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.error,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(xpShape(Radius.chip))
+                    .clickable { onDelete() }
+                    .padding(horizontal = Space.s, vertical = Space.s),
             )
         }
     }
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 20.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-    )
 }
 
 @Composable
@@ -401,39 +596,53 @@ internal fun SignaturePicker(
             Modifier
                 .fillMaxWidth()
                 .clickable { expanded = true }
-                .padding(vertical = 6.dp),
+                .padding(horizontal = Space.xs, vertical = Space.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
                     if (current == null) "不签名" else "使用「" + current.name + "」重新签名",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = if (current != null) FontWeight.Medium else FontWeight.Normal,
+                    color = MiuixTheme.colorScheme.onSurface,
                 )
                 if (current != null) {
                     Text(
                         if (current.kind == SignatureStore.Kind.BUILTIN) "内置证书" else "自定义证书",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
             }
-            Text("更改", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text("不签名") },
-                onClick = {
-                    expanded = false
-                },
+            Text(
+                "更改",
+                style = MiuixTheme.textStyles.footnote1,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.primary,
             )
-            signatures.forEach { profile ->
-                DropdownMenuItem(
-                    text = { Text(profile.name) },
-                    onClick = {
-                        expanded = false
-                        onSelect(profile)
-                    },
-                )
+        }
+        WindowListPopup(
+            show = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            ListPopupColumn {
+                val options = listOf("不签名") + signatures.map { it.name }
+                options.forEachIndexed { index, label ->
+                    DropdownImpl(
+                        text = label,
+                        optionSize = options.size,
+                        isSelected = if (index == 0) {
+                            current == null
+                        } else {
+                            signatures.getOrNull(index - 1)?.id == selectedId
+                        },
+                        index = index,
+                        onSelectedIndexChange = {
+                            expanded = false
+                            if (index > 0) signatures.getOrNull(index - 1)?.let(onSelect)
+                        },
+                    )
+                }
             }
         }
     }
@@ -441,27 +650,16 @@ internal fun SignaturePicker(
 
 @Composable
 internal fun ExtendenAddButton(onClick: () -> Unit) {
-    if (LocalMiuix.current) {
+
         MiuixButton(
             onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(horizontal = PagePad.container, vertical = Space.m)
                 .height(52.dp),
             cornerRadius = 16.dp,
         ) {
-            Text("添加自定义签名", style = MaterialTheme.typography.titleMedium)
+            Text("添加自定义签名", style = MiuixTheme.textStyles.button)
         }
         return
-    }
-    Button(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp)
-            .height(52.dp),
-        shape = xpShape(16.dp),
-    ) {
-        Text("添加自定义签名", style = MaterialTheme.typography.titleMedium)
-    }
 }

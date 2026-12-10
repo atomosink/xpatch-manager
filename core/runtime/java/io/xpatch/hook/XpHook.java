@@ -3,12 +3,13 @@ package io.xpatch.hook;
 import android.util.Log;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Member;
-import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class XpHook {
     private static final String FRAMEWORK_LOG_MODULE = "_framework";
-    private static HashSet<Member> hookedMethods = new HashSet<>();
-    private static XpHook sXpHook;
+    private static final Set<Member> hookedMethods = ConcurrentHashMap.newKeySet();
+    private static volatile XpHook sXpHook;
 
     public interface XpCallback {
         void onHook(XpParam xpParam) throws Throwable;
@@ -48,7 +49,7 @@ public abstract class XpHook {
         return null;
     }
 
-    private static boolean doHook0(Member member) {
+    private static synchronized boolean doHook0(Member member) {
         if (sXpHook == null) {
             return false;
         }

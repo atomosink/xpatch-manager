@@ -1,7 +1,6 @@
 package io.xpatch.ui.components
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,16 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,11 +17,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.xpatch.data.UserDirectory
 import io.xpatch.data.XpUser
-
+import io.xpatch.ui.theme.xpShape
+import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowListPopup
 internal fun userTargetText(selected: Set<Int>): String {
     if (selected.isEmpty()) return UserDirectory.labelOf(UserDirectory.currentUserId())
     return selected.sorted().joinToString("、") { UserDirectory.labelOf(it) }
@@ -62,52 +61,47 @@ internal fun UserChip(
     if (users.size <= 1) return
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            tonalElevation = 0.dp,
-            onClick = { expanded = true },
+        Row(
+            Modifier
+                .clip(xpShape(18.dp))
+                .background(MiuixTheme.colorScheme.secondaryContainer)
+                .clickable { expanded = true }
+                .padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    UserDirectory.labelOf(selected),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                )
-                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.padding(start = 2.dp))
-            }
+            Text(
+                UserDirectory.labelOf(selected),
+                style = MiuixTheme.textStyles.button,
+                color = MiuixTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+            )
+            MiuixIcon(
+                Icons.Rounded.ArrowDropDown,
+                contentDescription = null,
+                modifier = Modifier.padding(start = 2.dp),
+                tint = MiuixTheme.colorScheme.onSecondaryContainer,
+            )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            users.forEach { user ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(
-                                user.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (user.id == selected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                            Text(
-                                user.subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    trailingIcon = if (user.id == selected) {
-                        { Icon(Icons.Rounded.Check, contentDescription = null) }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(user.id)
-                    },
-                )
+        WindowListPopup(
+            show = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            ListPopupColumn {
+                users.forEachIndexed { index, user ->
+                    DropdownImpl(
+                        item = DropdownItem(
+                            text = user.label,
+                            summary = user.subtitle,
+                        ),
+                        optionSize = users.size,
+                        isSelected = user.id == selected,
+                        index = index,
+                        onSelectedIndexChange = {
+                            expanded = false
+                            onSelect(user.id)
+                        },
+                    )
+                }
             }
         }
     }
@@ -132,26 +126,26 @@ internal fun UserTargetRows(
             Column(Modifier.weight(1f)) {
                 Text(
                     user.label,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
                 )
                 Text(
                     user.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
             if (user.id == current) {
                 Text(
                     "当前",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             } else if (checked) {
                 Text(
                     "✓",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MiuixTheme.textStyles.headline2,
+                    color = MiuixTheme.colorScheme.primary,
                 )
             }
         }
@@ -185,8 +179,8 @@ internal fun UserTargetDialog(
                 Text(
                     "将同时把管理器安装到目标用户，用于该用户的模块通信能力。" +
                         "你仍可在主管理器里完成全部管理操作。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }

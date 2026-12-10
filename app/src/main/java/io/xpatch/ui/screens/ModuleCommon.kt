@@ -1,8 +1,6 @@
 package io.xpatch.ui.screens
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,10 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.xpatch.model.ModuleInfo
@@ -37,18 +35,18 @@ import io.xpatch.ui.components.DialogAction
 import io.xpatch.ui.components.GroupHeader
 import io.xpatch.ui.components.XPatchDialog
 import io.xpatch.ui.theme.HitArea
-import io.xpatch.ui.theme.LocalMiuix
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.Radius
 import io.xpatch.ui.theme.Space
 import io.xpatch.ui.theme.xpShape
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 internal fun moduleTypeText(module: ModuleInfo): String = when {
     module.modernModule && module.legacyModule -> "新版 + 旧版"
-    module.modernModule -> "新版api"
-    module.legacyModule -> "旧版api"
+    module.modernModule -> "新版 API"
+    module.legacyModule -> "旧版 API"
     else -> "未知"
 }
 
@@ -74,10 +72,8 @@ internal fun moduleInfoRows(module: ModuleInfo): List<Pair<String, String>> {
 
 @Composable
 internal fun ModuleHeader(module: ModuleInfo, metaLine: String? = null) {
-    val hint = if (LocalMiuix.current) MiuixTheme.colorScheme.onSurfaceVariantSummary
-    else MaterialTheme.colorScheme.onSurfaceVariant
-    val primary = if (LocalMiuix.current) MiuixTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.primary
+    val hint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val primary = MiuixTheme.colorScheme.primary
     Column(
         Modifier
             .fillMaxWidth()
@@ -89,7 +85,7 @@ internal fun ModuleHeader(module: ModuleInfo, metaLine: String? = null) {
             Column(Modifier.weight(1f)) {
                 Text(
                     module.label,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MiuixTheme.textStyles.title3,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -97,7 +93,7 @@ internal fun ModuleHeader(module: ModuleInfo, metaLine: String? = null) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     module.packageName,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = hint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -106,17 +102,27 @@ internal fun ModuleHeader(module: ModuleInfo, metaLine: String? = null) {
         }
         if (!metaLine.isNullOrBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text(metaLine, style = MaterialTheme.typography.labelMedium, color = primary)
+            val annotated = buildAnnotatedString {
+                var cursor = 0
+                Regex("\\d+").findAll(metaLine).forEach { match ->
+                    append(metaLine.substring(cursor, match.range.first))
+                    withStyle(SpanStyle(color = primary)) {
+                        append(match.value)
+                    }
+                    cursor = match.range.last + 1
+                }
+                append(metaLine.substring(cursor))
+            }
+            Text(annotated, style = MiuixTheme.textStyles.footnote1, color = hint)
         }
     }
 }
 
 @Composable
 internal fun ModuleInfoCard(module: ModuleInfo, title: String = "模块信息") {
-    val miuix = LocalMiuix.current
     var missingOpen by remember(module.packageName) { mutableStateOf(false) }
     GroupHeader(title)
-    if (miuix) {
+
         MiuixCard(
             modifier = Modifier
                 .padding(horizontal = 12.dp)
@@ -136,17 +142,7 @@ internal fun ModuleInfoCard(module: ModuleInfo, title: String = "模块信息") 
                 )
             }
         }
-    } else {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            moduleInfoRows(module).forEach { (label, value) -> DetailRow(label, value) }
-            if (module.missingRecommended.isNotEmpty()) {
-                MissingEntryRow(
-                    count = module.missingRecommended.size,
-                    onClick = { missingOpen = true },
-                )
-            }
-        }
-    }
+
     if (missingOpen) {
         MissingRecommendedDialog(
             packages = module.missingRecommended,
@@ -157,8 +153,7 @@ internal fun ModuleInfoCard(module: ModuleInfo, title: String = "模块信息") 
 
 @Composable
 private fun MissingEntryRow(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val primary = if (LocalMiuix.current) MiuixTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.primary
+    val primary = MiuixTheme.colorScheme.primary
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -166,14 +161,14 @@ private fun MissingEntryRow(count: Int, onClick: () -> Unit, modifier: Modifier 
             .clip(xpShape(Radius.control))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = primary),
+                indication = LocalIndication.current,
                 onClick = onClick,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             "查看 " + count + " 个未安装的推荐应用",
-            style = MaterialTheme.typography.bodySmall,
+            style = MiuixTheme.textStyles.footnote1,
             color = primary,
             modifier = Modifier.weight(1f),
         )
@@ -201,7 +196,7 @@ private fun MissingRecommendedDialog(packages: List<String>, onDismiss: () -> Un
             packages.forEach { pkg ->
                 Text(
                     pkg,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MiuixTheme.textStyles.body2,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = Space.s),
@@ -217,7 +212,7 @@ internal fun ModuleIntro(module: ModuleInfo) {
     GroupHeader("模块简介")
     Text(
         module.description,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MiuixTheme.textStyles.body2,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
     )
 }

@@ -1,5 +1,4 @@
 package io.xpatch.ui.screens
-
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -27,31 +25,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -64,10 +44,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,7 +79,6 @@ import io.xpatch.data.RestartCenter
 import io.xpatch.data.RuntimeLogStore
 import io.xpatch.data.SettingsStore
 import io.xpatch.data.ShellStatus
-import io.xpatch.data.SignatureStore
 import io.xpatch.data.SoftwareSource
 import io.xpatch.data.UpdateChecker
 import io.xpatch.data.UserDirectory
@@ -124,14 +101,16 @@ import io.xpatch.ui.components.UserTargetRows
 import io.xpatch.ui.components.XPatchDialog
 import io.xpatch.ui.components.userTargetText
 import io.xpatch.ui.format.formatDateTime
-import io.xpatch.ui.format.readableSize
 import io.xpatch.ui.theme.AnimationQuality
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.LocalAnimationQuality
-import io.xpatch.ui.theme.LocalMiuix
 import io.xpatch.ui.theme.Motion
-import io.xpatch.ui.theme.PagePad
 import io.xpatch.ui.theme.Space
+import io.xpatch.ui.theme.xpShape
 import io.xpatch.ui.util.AdaptiveWidth
+import io.xpatch.ui.util.LocalSnackbarHostState
 import io.xpatch.ui.util.LocalPageKey
 import io.xpatch.ui.util.LocalScrollStateStore
 import java.io.BufferedOutputStream
@@ -141,24 +120,26 @@ import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFloatingActionButton
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.basic.SnackbarHost
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScaffold(
     onlineTaskRequest: Int = -1,
     onOnlineTaskHandled: () -> Unit = {},
     onThemeModeChange: (Int) -> Unit = {},
-    onUiStyleChange: (io.xpatch.data.UiStyle) -> Unit = {},
     onThemeColorChange: (io.xpatch.data.ThemeColor) -> Unit = {},
-    onDynamicColorChange: (Boolean) -> Unit = {},
+    onCustomSeedChange: (Long) -> Unit = {},
+    onMonetChange: (Boolean) -> Unit = {},
+    onPaletteStyleChange: (Int) -> Unit = {},
     onOledDarkChange: (Boolean) -> Unit = {},
     onOnboardingDone: () -> Unit = {},
 ) {
@@ -192,8 +173,8 @@ fun MainScaffold(
     val scrollStore = remember { io.xpatch.ui.util.ScrollStateStore() }
     val saveableStateHolder = rememberSaveableStateHolder()
     val retainedKeys = remember { mutableSetOf<String>() }
-    val miuix = LocalMiuix.current
     val clipboard = LocalClipboard.current
+    val snackbarHostState = remember { SnackbarHostState() }
     val logsState = remember { LogsState() }
     var logDetailState by remember { mutableStateOf(LogDetailState()) }
     val logDetailList = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -560,7 +541,6 @@ fun MainScaffold(
             exportCenter.setPendingRestorePath(null)
         }
         XPatchDialog(
-            miuix = miuix,
             onDismiss = dismissRestore,
             title = "从备份恢复",
             actions = listOf(
@@ -586,9 +566,10 @@ fun MainScaffold(
                                 val reloaded = settingsStore.load()
                                 settingsCenter.reload()
                                 onThemeModeChange(reloaded.themeMode)
-                                onUiStyleChange(reloaded.uiStyle)
                                 onThemeColorChange(reloaded.themeColor)
-                                onDynamicColorChange(reloaded.dynamicColor)
+                                onCustomSeedChange(reloaded.customSeed)
+                                onMonetChange(reloaded.monet)
+                                onPaletteStyleChange(reloaded.paletteStyle)
                                 onOledDarkChange(reloaded.oledDark)
                                 settingsCenter.reloadSignatures()
                                 repository.invalidate()
@@ -635,14 +616,14 @@ fun MainScaffold(
         ) {
             Text(
                 "ZIP 备份 · XPatch " + preview.versionName,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
             )
             if (preview.createdAt > 0) {
                 Text(
                     "创建于 " + formatDateTime(preview.createdAt),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -650,14 +631,14 @@ fun MainScaffold(
                 val count = preview.counts[item.key] ?: 0
                 Text(
                     "· " + item.title + (if (count > 0) " " + count + " 项" else ""),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
             }
             Spacer(Modifier.height(8.dp))
             Text(
                 "恢复会覆盖当前对应数据且无法撤销。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error,
             )
         }
     }
@@ -830,7 +811,6 @@ fun MainScaffold(
         requestCatalogRefresh(false, false)
     }
 
-
     LaunchedEffect(catalogReady, modules, patchedApps, nav.page) {
         if (!catalogReady) return@LaunchedEffect
         when (val current = nav.page) {
@@ -906,7 +886,6 @@ fun MainScaffold(
         }
     }
 
-
     BackHandler(enabled = nav.canBack) { nav.back() }
 
     val title: String = when (val current = nav.page) {
@@ -939,14 +918,11 @@ fun MainScaffold(
     }
 
     val backdrop = rememberLayerBackdrop()
-    val miuixBehavior = if (miuix) MiuixScrollBehavior() else null
-    val m3Behavior = if (miuix) null else TopAppBarDefaults.pinnedScrollBehavior()
-    val scrollConnection = miuixBehavior?.nestedScrollConnection
-        ?: m3Behavior?.nestedScrollConnection
-        ?: object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {}
+    val miuixBehavior = MiuixScrollBehavior()
+    val scrollConnection = miuixBehavior.nestedScrollConnection
 
-    val showToast: (String) -> Unit = { message ->
-        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    val showMessage: (String) -> Unit = { message ->
+        scope.launch { snackbarHostState.showSnackbar(message) }
     }
 
     val applyOnlineTarget: (PatchTarget, java.io.File) -> Unit = apply@{ target, file ->
@@ -967,7 +943,7 @@ fun MainScaffold(
             },
         )
         nav.navigate(Page.Config(fromFile))
-        showToast("已用在线原包替换，确认后开始打包")
+        showMessage("已用在线原包替换，确认后开始打包")
     }
 
     val installerLabel = remember(settings.installerPackage) {
@@ -977,13 +953,12 @@ fun MainScaffold(
 
     val fallbackModuleInstall: (String, java.io.File, String) -> Unit = { name, file, pkg ->
         if (!InstallHelper.canInstall(context)) {
-            showToast("需要安装权限，请授权后重试")
             patchCenter.setInstallBlocked(InstallBlock(pkg))
         } else {
             when (InstallHelper.installWithPreferred(context, file, settings.installerPackage)) {
                 InstallLaunch.LAUNCHED -> Unit
-                InstallLaunch.LAUNCHED_FALLBACK -> showToast("指定的安装器不可用，已改用系统安装器")
-                InstallLaunch.NO_INSTALLER -> showToast("没有可用的安装器")
+                InstallLaunch.LAUNCHED_FALLBACK -> showMessage("指定的安装器不可用，已改用系统安装器")
+                InstallLaunch.NO_INSTALLER -> showMessage("没有可用的安装器")
             }
         }
     }
@@ -994,14 +969,13 @@ fun MainScaffold(
 
     val fallbackInstall: (PatchService.Outcome) -> Unit = fallback@{ outcome ->
         if (!InstallHelper.canInstall(context)) {
-            showToast("需要安装权限，请授权后重试")
             patchCenter.setInstallBlocked(InstallBlock(outcome.packageName))
             return@fallback
         }
         when (InstallHelper.installWithPreferred(context, outcome.apk, settings.installerPackage)) {
             InstallLaunch.LAUNCHED -> Unit
-            InstallLaunch.LAUNCHED_FALLBACK -> showToast("指定的安装器不可用，已改用系统安装器")
-            InstallLaunch.NO_INSTALLER -> showToast("没有可用的安装器")
+            InstallLaunch.LAUNCHED_FALLBACK -> showMessage("指定的安装器不可用，已改用系统安装器")
+            InstallLaunch.NO_INSTALLER -> showMessage("没有可用的安装器")
         }
     }
 
@@ -1014,13 +988,13 @@ fun MainScaffold(
         patchCenter.events.collect { event ->
             when (event) {
                 is PatchEvent.Installed -> {
-                    showToast(event.message)
+                    showMessage(event.message)
                     catalogCenter.bumpRefreshTick()
                     requestCatalogRefresh(true, true)
                 }
 
                 is PatchEvent.FallbackInstall -> {
-                    if (event.message.isNotEmpty()) showToast(event.message)
+                    if (event.message.isNotEmpty()) showMessage(event.message)
                     fallbackInstall(event.outcome)
                 }
 
@@ -1124,7 +1098,7 @@ fun MainScaffold(
                     repoCenter.setDownloadPkg(null)
                     repoCenter.setDownloadTaskId(null)
                     repoCenter.bumpDownloadDoneTick()
-                    showToast("已下载 " + event.module.name + "，请到下载管理安装")
+                    showMessage("已下载 " + event.module.name + "，请到下载管理安装")
                     token++
                 }
 
@@ -1146,7 +1120,7 @@ fun MainScaffold(
                         }
                     } else {
                         onlineCenter.setUseOnlyDownload(false)
-                        showToast("原包已保存到下载管理")
+                        showMessage("原包已保存到下载管理")
                     }
                 }
 
@@ -1290,7 +1264,7 @@ fun MainScaffold(
                 ))
             } else {
                 onlineCenter.setPrompt(null)
-                showToast("已打开本地原包")
+                showMessage("已打开本地原包")
                 nav.navigate(Page.Config(target))
             }
         }
@@ -1305,7 +1279,7 @@ fun MainScaffold(
         if (cached != null) {
             onlineCenter.bumpDownloadDone()
             if (onlyDownload) {
-                showToast("该版本已在下载管理中")
+                showMessage("该版本已在下载管理中")
             } else {
                 val target = onlineTargetPending
                 onlineCenter.setTargetPending(null)
@@ -1367,7 +1341,7 @@ fun MainScaffold(
                 services.registry.requestPermission { granted ->
                     if (!granted) {
                         val state = services.registry.state.value
-                        showToast(
+                        showMessage(
                             when {
                                 state.status == ShellStatus.NOT_INSTALLED -> "未安装 Shizuku。可在权限管理中前往安装，或使用「打开方式」自行选择安装器。"
                                 !services.registry.managerInstalled -> "Shizuku 未安装在当前用户，请先在主用户打开 XPatch。"
@@ -1407,17 +1381,21 @@ fun MainScaffold(
                 settingsCenter.setThemeMode(it)
                 onThemeModeChange(it)
             },
-            onUiStyleChange = {
-                settingsCenter.setUiStyle(it)
-                onUiStyleChange(it)
-            },
             onThemeColorChange = {
                 settingsCenter.setThemeColor(it)
                 onThemeColorChange(it)
             },
-            onDynamicColorChange = {
-                settingsCenter.setDynamicColor(it)
-                onDynamicColorChange(it)
+            onCustomSeedChange = {
+                settingsCenter.setCustomSeed(it)
+                onCustomSeedChange(it)
+            },
+            onMonetChange = {
+                settingsCenter.setMonet(it)
+                onMonetChange(it)
+            },
+            onPaletteStyleChange = {
+                settingsCenter.setPaletteStyle(it)
+                onPaletteStyleChange(it)
             },
             onOledDarkChange = {
                 settingsCenter.setOledDark(it)
@@ -1468,12 +1446,15 @@ fun MainScaffold(
         )
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    MiuixScaffold(
+        containerColor = MiuixTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            if (miuix) {
+
                 MiuixTopAppBar(
                     title = title,
+                    titleColor = MiuixTheme.colorScheme.onSurface,
+                    largeTitleColor = MiuixTheme.colorScheme.onSurface,
                     scrollBehavior = miuixBehavior,
                     navigationIcon = {
                         if (nav.page !is Page.Home) {
@@ -1481,6 +1462,7 @@ fun MainScaffold(
                                 MiuixIcon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "返回",
+                                    modifier = Modifier.size(24.dp),
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
@@ -1492,13 +1474,13 @@ fun MainScaffold(
                                 MiuixIcon(
                                     imageVector = Icons.Rounded.History,
                                     contentDescription = "打包历史",
+                                    modifier = Modifier.size(24.dp),
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
                         }
                         if (nav.page is Page.Repo) {
                             DownloadAction(
-                                miuix = true,
                                 progress = moduleDownloadPercent,
                                 badge = repoSnapshot.value.badge,
                                 onClick = { nav.navigate(Page.RepoDownloads) },
@@ -1506,59 +1488,36 @@ fun MainScaffold(
                         }
                     },
                 )
-            } else {
-                TopAppBar(
-                    title = {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    },
-                    scrollBehavior = m3Behavior,
-                    navigationIcon = {
-                        if (nav.page !is Page.Home) {
-                            IconButton(onClick = { nav.back() }) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                            }
-                        }
-                    },
-                    actions = {
-                        if (nav.page is Page.Home && nav.tab == Tab.Home) {
-                            IconButton(onClick = { nav.navigate(Page.PatchHistory) }) {
-                                Icon(Icons.Rounded.History, contentDescription = "打包历史")
-                            }
-                        }
-                        if (nav.page is Page.Repo) {
-                            DownloadAction(
-                                miuix = false,
-                                progress = moduleDownloadPercent,
-                                badge = repoSnapshot.value.badge,
-                                onClick = { nav.navigate(Page.RepoDownloads) },
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                )
-            }
+
         },
         floatingActionButton = {
             if (nav.page is Page.Home && nav.tab == Tab.Home) {
-                ExtendedFloatingActionButton(
+                MiuixFloatingActionButton(
                     onClick = { showAddDialog = true },
-                    shape = CircleShape,
-                    elevation = FloatingActionButtonDefaults.elevation(
-                        defaultElevation = 2.dp,
-                        pressedElevation = 4.dp,
-                        focusedElevation = 2.dp,
-                        hoveredElevation = 2.dp,
-                    ),
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("添加应用") },
-                )
+                    shape = xpShape(26.dp),
+                    minWidth = 52.dp,
+                    minHeight = 52.dp,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MiuixIcon(
+                            Icons.Rounded.Add,
+                            contentDescription = "添加应用",
+                            modifier = Modifier.size(24.dp),
+                            tint = MiuixTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "添加应用",
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         },
         bottomBar = {
@@ -1588,8 +1547,7 @@ fun MainScaffold(
                     ),
                 )
                 .background(
-                    if (miuix) MiuixTheme.colorScheme.background
-                    else MaterialTheme.colorScheme.background,
+                    MiuixTheme.colorScheme.background,
                 )
                 .then(if (liquidBottomBar) Modifier.layerBackdrop(backdrop) else Modifier),
         ) {
@@ -1628,6 +1586,7 @@ fun MainScaffold(
             }
             CompositionLocalProvider(
                 LocalPageKey provides pageKey,
+                LocalSnackbarHostState provides snackbarHostState,
                 LocalScrollStateStore provides scrollStore,
             ) {
             saveableStateHolder.SaveableStateProvider(pageKey) {
@@ -1712,8 +1671,8 @@ fun MainScaffold(
                         if (diagLogUnwritable) {
                             Text(
                                 text = "诊断记录不可写",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
+                                color = MiuixTheme.colorScheme.error,
+                                style = MiuixTheme.textStyles.footnote1,
                                 modifier = Modifier.padding(horizontal = Space.m, vertical = Space.xs),
                             )
                         }
@@ -1732,7 +1691,7 @@ fun MainScaffold(
                         onRefreshRuntime = { loadRuntimeLogs(logsUser) },
                         onRequestStorage = {
                             PermissionCenter.openSettingsPage(context, PermissionCenter.Id.ALL_FILES) { message ->
-                                if (message != null) showToast(message)
+                                if (message != null) showMessage(message)
                             }
                         },
                         onLoadMoreRuntime = { scope.launch { loadMoreRuntimeLogs() } },
@@ -1868,6 +1827,7 @@ fun MainScaffold(
                         }
                     },
                     onOpenDetail = { module ->
+                        nav.navigate(Page.RepoDetail(module))
                     },
                     onAction = { module ->
                         scope.launch {
@@ -1878,7 +1838,7 @@ fun MainScaffold(
                                 if (cached != null) {
                                     nav.navigate(Page.RepoDownloads)
                                 } else {
-                                    showToast("开始下载 " + module.name)
+                                    showMessage("开始下载 " + module.name)
                                     DiagLog.add(2, 10)
                                     repoCenter.setDownloadPkg(module.packageName)
                                     repoCenter.setDownloadProgress(0)
@@ -1887,7 +1847,7 @@ fun MainScaffold(
                             }.onFailure {
                                 repoCenter.setError(it.message ?: "下载失败")
                                 DiagLog.add(3, 10)
-                                showToast("下载失败：" + (it.message ?: "未知错误"))
+                                showMessage("下载失败：" + (it.message ?: "未知错误"))
                             }
                             patchCenter.setBusy(null)
                             repoCenter.setBusy(false)
@@ -1912,17 +1872,18 @@ fun MainScaffold(
                     onDelete = { entry ->
                         val ok = runCatching { repoStore.removeDownload(entry.key) }.getOrDefault(false)
                         DiagLog.add(if (ok) 1 else 3, 24)
-                        showToast(if (ok) "已删除" else "删除失败")
+                        showMessage(if (ok) "已删除" else "删除失败")
                         token++
                     },
                     onClearAll = {
                         runCatching { repoStore.clearCache() }
                         DiagLog.add(1, 24)
-                        showToast("已清空模块下载缓存")
+                        showMessage("已清空模块下载缓存")
                         token++
                     },
                     onOpenRepo = { nav.replace(Page.Repo) },
                     onOpenDetail = { module ->
+                        nav.navigate(Page.RepoDetail(module))
                     },
                 )
 
@@ -1933,7 +1894,7 @@ fun MainScaffold(
                     onDelete = { entry ->
                         val ok = runCatching { onlineCenter.onlineStore.removeDownload(entry.key) }.getOrDefault(false)
                         DiagLog.add(if (ok) 1 else 3, 24)
-                        showToast(if (ok) "已删除" else "删除失败")
+                        showMessage(if (ok) "已删除" else "删除失败")
                         onlineCenter.bumpDownloadDone()
                     },
                     error = onlineState.entriesError,
@@ -1967,14 +1928,14 @@ fun MainScaffold(
                                     runCatching { repoStore.versions(current.module.packageName) }
                                         .onSuccess { detailVersions = it }
                                         .onFailure {
-                                            showToast("获取历史版本失败")
+                                            showMessage("获取历史版本失败")
                                         }
                                     versionsLoading = false
                                 }
                             }
                         },
                         onOpenVersion = { version ->
-                            showToast("开始下载 " + current.module.name + " v" + version.version)
+                            showMessage("开始下载 " + current.module.name + " v" + version.version)
                             DiagLog.add(2, 10)
                             scope.launch {
                                 repoCenter.setBusy(true)
@@ -1991,7 +1952,7 @@ fun MainScaffold(
                                 }.onFailure {
                                     repoCenter.setError(it.message ?: "下载失败")
                                     DiagLog.add(3, 10)
-                                    showToast("下载失败：" + (it.message ?: "未知错误"))
+                                    showMessage("下载失败：" + (it.message ?: "未知错误"))
                                 }
                                 patchCenter.setBusy(null)
                                 repoCenter.setBusy(false)
@@ -2163,7 +2124,7 @@ fun MainScaffold(
                         val shared = runCatching {
                             InstallHelper.shareApk(context, patchService.outcomeOf(record).apk)
                         }.getOrDefault(false)
-                        showToast(if (shared) "已调起系统分享" else "没有可分享安装包的应用")
+                        showMessage(if (shared) "已调起系统分享" else "没有可分享安装包的应用")
                     },
                     onExport = { record ->
                         scope.launch {
@@ -2185,9 +2146,9 @@ fun MainScaffold(
                                     )
                                 }
                                 historyCenter.refresh()
-                                showToast("已导出 " + exported.name)
+                                showMessage("已导出 " + exported.name)
                             }.onFailure {
-                                showToast("导出失败：" + (it.message ?: "未知错误"))
+                                showMessage("导出失败：" + (it.message ?: "未知错误"))
                             }
                         }
                     },
@@ -2197,7 +2158,7 @@ fun MainScaffold(
                                 historyStore.removeExport(record.id, ref.path, ref.uri, true)
                             }
                             historyCenter.refresh()
-                            showToast(
+                            showMessage(
                                 when (removed) {
                                     null -> "导出记录已不存在"
                                     true -> "已删除导出文件"
@@ -2215,14 +2176,14 @@ fun MainScaffold(
                             }
                             historyCenter.clearCurrentRecordIfMatches(record.id)
                             historyCenter.refresh()
-                            showToast(if (deleteArtifact) "已删除记录与产物" else "已删除记录")
+                            showMessage(if (deleteArtifact) "已删除记录与产物" else "已删除记录")
                         }
                     },
                     onClearMissing = {
                         scope.launch {
                             val removed = withContext(Dispatchers.IO) { historyStore.clearMissing() }
                             historyCenter.refresh()
-                            showToast(if (removed > 0) "已清理 " + removed + " 条无效记录" else "没有需要清理的记录")
+                            showMessage(if (removed > 0) "已清理 " + removed + " 条无效记录" else "没有需要清理的记录")
                         }
                     },
                     onOpenSettings = { nav.select(Tab.Settings) },
@@ -2237,7 +2198,7 @@ fun MainScaffold(
                             onDelete = { entry ->
                                 val ok = runCatching { onlineCenter.onlineStore.removeDownload(entry.key) }.getOrDefault(false)
                                 DiagLog.add(if (ok) 1 else 3, 11)
-                                showToast(if (ok) "已删除" else "删除失败")
+                                showMessage(if (ok) "已删除" else "删除失败")
                                 onlineCenter.bumpDownloadDone()
                             },
                             error = onlineState.entriesError,
@@ -2256,6 +2217,9 @@ fun MainScaffold(
                         settingsCenter.reloadSignatures()
                     },
                     onOpenPicker = { },
+                    onImported = {
+                        settingsCenter.reloadSignatures()
+                    },
                 )
 
                 is Page.AppearanceSettings -> renderSettings(true)
@@ -2352,7 +2316,7 @@ fun MainScaffold(
                                 services.commands.launch(current.app.packageName, scopeUser)
                             }
                             DiagLog.add(if (ok) 1 else 3, 14)
-                            if (!ok) showToast("无法启动该应用，请确认应用已安装")
+                            if (!ok) showMessage("无法启动该应用，请确认应用已安装")
                             token++
                         }
                     },
@@ -2360,7 +2324,7 @@ fun MainScaffold(
                         services.registry.ensureReady { ready ->
                             if (!ready) {
                                 services.commands.openAppDetails(current.app.packageName)
-                                showToast("Shizuku 不可用，请在系统设置中强制停止该应用")
+                                showMessage("Shizuku 不可用，请在系统设置中强制停止该应用")
                                 return@ensureReady
                             }
                             scope.launch {
@@ -2368,7 +2332,7 @@ fun MainScaffold(
                                     services.commands.forceStop(current.app.packageName, scopeUser)
                                 }
                                 DiagLog.add(if (ok) 1 else 3, 15)
-                                if (!ok) showToast("强制停止失败，请在系统设置中操作")
+                                if (!ok) showMessage("强制停止失败，请在系统设置中操作")
                                 token++
                             }
                         }
@@ -2377,7 +2341,7 @@ fun MainScaffold(
                         services.registry.ensureReady { ready ->
                             if (!ready) {
                                 services.commands.openAppDetails(current.app.packageName)
-                                showToast("Shizuku 不可用，请在系统设置中手动重启该应用")
+                                showMessage("Shizuku 不可用，请在系统设置中手动重启该应用")
                                 return@ensureReady
                             }
                             scope.launch {
@@ -2386,7 +2350,7 @@ fun MainScaffold(
                                     services.commands.restart(current.app.packageName, scopeUser)
                                 }
                                 DiagLog.add(if (ok) 1 else 3, 16)
-                                if (!ok) showToast("重启失败，请在系统设置中操作")
+                                if (!ok) showMessage("重启失败，请在系统设置中操作")
                                 token++
                             }
                         }
@@ -2402,7 +2366,7 @@ fun MainScaffold(
                                     services.commands.dexopt(current.app.packageName)
                                 }
                                 DiagLog.add(if (ok) 1 else 3, 17)
-                                showToast(
+                                showMessage(
                                     if (ok) "已开始在后台优化，可正常使用应用"
                                     else "Dexopt 调度失败，请检查 Shizuku 授权",
                                 )
@@ -2554,7 +2518,6 @@ fun MainScaffold(
     }
     startupUpdate?.let { release ->
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { startupUpdate = null },
             title = "发现新版本 v" + release.version,
             actions = listOf(
@@ -2567,20 +2530,19 @@ fun MainScaffold(
         ) {
             Text(
                 "当前版本 v" + io.xpatch.BuildConfig.VERSION_NAME + "，可在「关于」页下载安装。",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
             )
         }
     }
 
     if (showAddDialog) {        XPatchDialog(
-            miuix = miuix,
             onDismiss = { showAddDialog = false },
             title = "添加应用",
             actions = listOf(DialogAction("取消") { showAddDialog = false }),
         ) {
             Text(
                 "选择已安装的应用",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MiuixTheme.textStyles.body1,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
@@ -2589,10 +2551,10 @@ fun MainScaffold(
                     }
                     .padding(vertical = 14.dp),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f))
             Text(
                 "选择 APK 文件",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MiuixTheme.textStyles.body1,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
@@ -2612,7 +2574,6 @@ fun MainScaffold(
 
     busyText?.let { text ->
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { },
             title = "处理中",
             actions = emptyList(),
@@ -2660,11 +2621,11 @@ fun MainScaffold(
                             historyCenter.refresh()
                         }
                         appendLog("已导出到 " + exported.path)
-                        showToast("已导出 " + exported.name)
+                        showMessage("已导出 " + exported.name)
                     }.onFailure {
                         val msg = "导出失败：" + (it.message ?: "未知错误")
                         appendLog(msg)
-                        showToast(msg)
+                        showMessage(msg)
                     }
                     token++
                 }
@@ -2674,9 +2635,9 @@ fun MainScaffold(
                 val shared = runCatching { InstallHelper.shareApk(context, outcome.apk) }
                     .getOrDefault(false)
                 if (shared) {
-                    showToast("已调起系统分享")
+                    showMessage("已调起系统分享")
                 } else {
-                    showToast("没有可分享安装包的应用")
+                    showMessage("没有可分享安装包的应用")
                 }
                 patchCenter.setResult(null)
                 patchCenter.clearLog()
@@ -2704,7 +2665,6 @@ fun MainScaffold(
     pendingUserInstall?.let { app ->
         val target = homeUser
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { pendingUserInstall = null },
             title = "安装到 " + UserDirectory.labelOf(target),
             actions = listOf(
@@ -2727,18 +2687,18 @@ fun MainScaffold(
             ),
         ) {
             Column {
-                Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                Text(app.label, style = MiuixTheme.textStyles.body2)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     app.packageName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "系统不会弹出确认框，确认后立即安装。应用数据不受影响，已打包的补丁保持生效。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
@@ -2746,7 +2706,6 @@ fun MainScaffold(
 
     confirmInstall?.let { outcome ->
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { patchCenter.setConfirmInstall(null) },
             title = "安装到",
             actions = listOf(
@@ -2759,12 +2718,12 @@ fun MainScaffold(
             ),
         ) {
             Column {
-                Text(outcome.label, style = MaterialTheme.typography.bodyMedium)
+                Text(outcome.label, style = MiuixTheme.textStyles.body2)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     outcome.packageName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(6.dp))
                 UserTargetRows(users, pendingInstallUsers) { id ->
@@ -2792,7 +2751,6 @@ fun MainScaffold(
             )
         }
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { patchCenter.setPendingInstall(null) },
             title = "签名不一致",
             actions = listOf(
@@ -2811,7 +2769,7 @@ fun MainScaffold(
             Column {
                 Text(
                     "签名：" + pendingInstallProfileName,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MiuixTheme.textStyles.body2,
                 )
                 Spacer(Modifier.height(10.dp))
                 InstallFact(label = "数据", value = if (outcome.forceOverwrite) "保留" else "删除且不可恢复")
@@ -2834,8 +2792,8 @@ fun MainScaffold(
                     ) {
                         Text(
                             "更改安装用户",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -2845,7 +2803,6 @@ fun MainScaffold(
 
     pendingUninstall?.let { outcome ->
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { patchCenter.setPendingUninstall(null) },
             title = "卸载原应用？",
             actions = listOf(
@@ -2874,7 +2831,6 @@ fun MainScaffold(
 
     installBlocked?.let { pending ->
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { patchCenter.setInstallBlocked(null) },
             title = "需要安装权限",
             actions = listOf(
@@ -2888,7 +2844,7 @@ fun MainScaffold(
             Text(
                 "系统尚未允许 XPatch 安装应用，点「去授权」开启后即可安装 " +
                     pending.packageName + "。",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
             )
         }
     }
@@ -2896,7 +2852,6 @@ fun MainScaffold(
     val restartRequest by RestartCenter.dialog.collectAsState()
     restartRequest?.let { request ->
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { RestartCenter.dismissDialog() },
             title = "需要重启 " + request.label,
             actions = listOf(
@@ -2906,18 +2861,17 @@ fun MainScaffold(
                 },
             ),
         ) {
-            Text(request.reason, style = MaterialTheme.typography.bodySmall)
+            Text(request.reason, style = MiuixTheme.textStyles.footnote1)
         }
     }
 
     failure?.let { message ->
         XPatchDialog(
-            miuix = miuix,
             onDismiss = { patchCenter.setPageFailure(null) },
             title = failureTitleOf(message),
-            actions = listOf(DialogAction("知道了") { patchCenter.setPageFailure(null) }),
+            actions = listOf(DialogAction("关闭") { patchCenter.setPageFailure(null) }),
         ) {
-            Text(message, style = MaterialTheme.typography.bodySmall)
+            Text(message, style = MiuixTheme.textStyles.footnote1)
         }
     }
 }
@@ -2927,15 +2881,15 @@ private fun InstallFact(label: String, value: String) {
     Row(Modifier.fillMaxWidth()) {
         Text(
             label + "：",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.width(40.dp),
         )
         Text(
             value,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (label == "数据") MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.onSurface,
+            style = MiuixTheme.textStyles.footnote1,
+            color = if (label == "数据") MiuixTheme.colorScheme.error
+            else MiuixTheme.colorScheme.onSurface,
         )
     }
     Spacer(Modifier.height(6.dp))
@@ -2992,25 +2946,21 @@ private fun buildRepoSnapshot(
 
 @Composable
 private fun DownloadAction(
-    miuix: Boolean,
     progress: Int?,
     badge: Int,
     onClick: () -> Unit,
 ) {
     Box(contentAlignment = Alignment.Center) {
-        if (miuix) {
+
             MiuixIconButton(onClick = onClick) {
                 MiuixIcon(
                     imageVector = Icons.Rounded.Download,
                     contentDescription = "下载管理",
+                    modifier = Modifier.size(24.dp),
                     tint = MiuixTheme.colorScheme.onSurface,
                 )
             }
-        } else {
-            IconButton(onClick = onClick) {
-                Icon(Icons.Rounded.Download, contentDescription = "下载管理")
-            }
-        }
+
         if (progress != null) {
             CircularProgressIndicator(
                 progress = { progress / 100f },
@@ -3024,7 +2974,7 @@ private fun DownloadAction(
                     .padding(top = 6.dp, end = 6.dp)
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.error),
+                    .background(MiuixTheme.colorScheme.primary),
             )
         }
     }

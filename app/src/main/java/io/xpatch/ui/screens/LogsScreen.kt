@@ -1,8 +1,5 @@
 package io.xpatch.ui.screens
-
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -28,19 +25,10 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -58,8 +46,9 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.xpatch.data.CrashCatalog
@@ -71,14 +60,21 @@ import io.xpatch.data.XpUser
 import io.xpatch.ui.components.PullRefreshBox
 import io.xpatch.ui.components.SearchField
 import io.xpatch.ui.components.UserTabs
-import io.xpatch.ui.theme.LocalMiuix
+import io.xpatch.ui.util.rememberShowMessage
+import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.xpShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 @Composable
 internal fun LogsScreen(
     runtime: RuntimeLogsState,
@@ -109,12 +105,11 @@ internal fun LogsScreen(
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val showMessage = rememberShowMessage()
     val store = remember(fullSearchStore) { fullSearchStore ?: RuntimeLogStore() }
 
     var queryText by remember { mutableStateOf(state.query) }
     var crashQueryText by remember { mutableStateOf(state.crashQuery) }
-    var copyText by remember { mutableStateOf("") }
-    var copyTick by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
     var filterOpen by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<ClearOutcome?>(null) }
@@ -140,13 +135,6 @@ internal fun LogsScreen(
         if (crashQueryText == state.crashQuery) return@LaunchedEffect
         delay(LOGS_SEARCH_DEBOUNCE_MS)
         state.crashQuery = crashQueryText
-    }
-
-    LaunchedEffect(copyTick) {
-        if (copyTick > 0) {
-            delay(1600)
-            copyTick = 0
-        }
     }
 
     var labels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -316,8 +304,6 @@ internal fun LogsScreen(
         Column(Modifier.fillMaxSize()) {
             LogsTopBar(
                 tab = state.tab,
-                loadedCount = totalLoaded,
-                crashCount = crashes.size,
                 filterActive = state.filterActive,
                 menuOpen = menuOpen,
                 onMenuOpenChange = { menuOpen = it },
@@ -381,13 +367,13 @@ internal fun LogsScreen(
                 SearchField(
                     value = queryText,
                     onValueChange = { queryText = it },
-                    placeholder = "搜索日志内容、模块或应用",
+                    placeholder = "搜索日志",
                 )
             } else {
                 SearchField(
                     value = crashQueryText,
                     onValueChange = { crashQueryText = it },
-                    placeholder = "搜索崩溃来源、信号或进程",
+                    placeholder = "搜索崩溃",
                 )
             }
 
@@ -397,7 +383,7 @@ internal fun LogsScreen(
                 val readFailed = snapshot?.failures?.isNotEmpty() == true
                 val privateDir = snapshot?.hasPrivateDir == true
                 val showStatus = base != null &&
-                    (base.filtered || truncated || readFailed || privateDir || users.size > 1)
+                    (totalLoaded > 0 || base.filtered || truncated || readFailed || privateDir || users.size > 1)
                 if (showStatus) {
                     SlimStatusLine(
                         matched = base.matched,
@@ -432,8 +418,7 @@ internal fun LogsScreen(
                     onLoadMore = onLoadMoreRuntime,
                     onCopy = { entry ->
                         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("XPatch", entry.fullText))) }
-                        copyText = "已复制 " + entry.timeText
-                        copyTick++
+                        showMessage("已复制 " + entry.timeText)
                     },
                     onRefresh = onRefreshRuntime,
                     onRequestStorage = onRequestStorage,
@@ -448,11 +433,11 @@ internal fun LogsScreen(
                     },
                 )
             } else {
-                if (needle.isNotEmpty()) {
+                if (crashes.isNotEmpty()) {
                     SlimStatusLine(
                         matched = shownCrashes.size,
                         loaded = crashes.size,
-                        filtered = true,
+                        filtered = needle.isNotEmpty(),
                         snapshot = null,
                         refreshing = false,
                         onReset = {
@@ -475,25 +460,6 @@ internal fun LogsScreen(
                     },
                 )
             }
-        }
-
-        AnimatedVisibility(
-            visible = copyTick > 0,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = io.xpatch.ui.util.rememberListBottomPadding(true)),
-        ) {
-            Text(
-                copyText,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier
-                    .clip(xpShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
         }
 
         if (filterOpen) {
@@ -534,7 +500,7 @@ internal fun LogsScreen(
                         if (clearOwn) {
                             val cleared = onClearCrashes(true, false)
                             ok = ok && cleared
-                            messages.append(if (messages.isEmpty()) "" else "；").append("管理器崩溃记录已清空")
+                            messages.append(if (messages.isEmpty()) "" else "；").append("管理器崩溃记录已清理")
                         }
                         if (clearHost) {
                             val cleared = onClearCrashes(false, true)
@@ -566,7 +532,7 @@ internal fun LogsScreen(
                         outcome = ClearOutcome(
                             ok = ok,
                             title = if (ok) "清理完成" else "部分内容未清理",
-                            message = if (ok) "崩溃记录已清空" else "部分崩溃记录未能删除",
+                            message = if (ok) "崩溃记录已清理" else "部分崩溃记录未能删除",
                         )
                         onRefreshRuntime()
                     }
@@ -584,8 +550,6 @@ internal fun LogsScreen(
 @Composable
 private fun LogsTopBar(
     tab: LogsTab,
-    loadedCount: Int,
-    crashCount: Int,
     filterActive: Boolean,
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
@@ -604,17 +568,17 @@ private fun LogsTopBar(
         Modifier
             .fillMaxWidth()
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onDoubleTap() }) }
-            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LogsPill(
-            text = LogsTab.Runtime.label + " " + countText(loadedCount),
+            text = LogsTab.Runtime.label,
             selected = tab == LogsTab.Runtime,
             onClick = { onTabChange(LogsTab.Runtime) },
         )
         LogsPill(
-            text = LogsTab.Crashes.label + " " + countText(crashCount),
+            text = LogsTab.Crashes.label,
             selected = tab == LogsTab.Crashes,
             onClick = { onTabChange(LogsTab.Crashes) },
         )
@@ -631,49 +595,36 @@ private fun LogsTopBar(
                 description = "更多日志操作",
                 onClick = { onMenuOpenChange(true) },
             )
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenuOpenChange(false) }) {
-                exportOptions.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Column(Modifier.width(236.dp)) {
-                                Text(
-                                    option.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (option.hasContent) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    option.description,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                        enabled = option.hasContent,
-                        onClick = { onExport(option) },
-                    )
+            WindowListPopup(
+                show = menuOpen,
+                onDismissRequest = { onMenuOpenChange(false) },
+            ) {
+                ListPopupColumn {
+                    val clearLabel =
+                        if (tab == LogsTab.Runtime) "清理运行日志…" else "清理崩溃记录…"
+                    val entries = exportOptions.map { option ->
+                        DropdownItem(
+                            text = option.label,
+                            summary = option.description,
+                            enabled = option.hasContent,
+                        )
+                    } + DropdownItem(text = clearLabel, enabled = canClear)
+                    entries.forEachIndexed { index, item ->
+                        DropdownImpl(
+                            item = item,
+                            optionSize = entries.size,
+                            isSelected = false,
+                            index = index,
+                            onSelectedIndexChange = {
+                                if (index < exportOptions.size) {
+                                    onExport(exportOptions[index])
+                                } else {
+                                    onClear()
+                                }
+                            },
+                        )
+                    }
                 }
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                )
-                DropdownMenuItem(
-                    text = {
-                        Column(Modifier.width(236.dp)) {
-                            Text(
-                                if (tab == LogsTab.Runtime) "清空运行日志…" else "清空崩溃记录…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                "下一步会说明清空范围并再次确认",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    enabled = canClear,
-                    onClick = onClear,
-                )
             }
         }
     }
@@ -690,6 +641,7 @@ private fun TopBarIcon(
         Modifier
             .size(44.dp)
             .clip(xpShape(12.dp))
+            .background(if (highlighted) MiuixTheme.colorScheme.primaryContainer else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -697,19 +649,9 @@ private fun TopBarIcon(
             icon,
             contentDescription = description,
             modifier = Modifier.size(21.dp),
-            tint = if (highlighted) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (highlighted) MiuixTheme.colorScheme.onPrimaryContainer
+            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
-        if (highlighted) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 9.dp, end = 9.dp)
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-            )
-        }
     }
 }
 
@@ -719,30 +661,26 @@ private fun LogsPill(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val miuix = LocalMiuix.current
     val container = when {
-        selected && miuix -> MiuixTheme.colorScheme.tertiaryContainer
-        selected -> MaterialTheme.colorScheme.primaryContainer
-        else -> Color.Transparent
+        selected -> MiuixTheme.colorScheme.primaryContainer
+        else -> MiuixTheme.colorScheme.surfaceContainerHigh
     }
     val content = when {
-        selected && miuix -> MiuixTheme.colorScheme.onTertiaryContainer
-        selected -> MaterialTheme.colorScheme.onPrimaryContainer
-        miuix -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        selected -> MiuixTheme.colorScheme.onPrimaryContainer
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     Box(
         Modifier
-            .heightIn(min = 32.dp)
-            .clip(xpShape(10.dp))
+            .heightIn(min = 36.dp)
+            .clip(xpShape(12.dp))
             .background(container)
             .combinedClickable(onClick = onClick, onLongClick = null)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
-            style = MaterialTheme.typography.labelLarge,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = content,
             maxLines = 1,
@@ -764,61 +702,85 @@ private fun SlimStatusLine(
     onReset: () -> Unit,
     userLabel: String = "",
 ) {
-    Row(
+    val failureCount = snapshot?.failures?.size ?: 0
+    val countLine = buildString {
+        if (userLabel.isNotBlank()) {
+            append(userLabel)
+            append(" · ")
+        }
+        val hits = fullSearchHits
+        if (hits != null) {
+            append("已在全部日志中搜索：命中 ")
+            append(countText(hits))
+            append(" 条")
+        } else if (filtered) {
+            append("匹配 ")
+            append(countText(matched))
+            append(" / 已加载 ")
+            append(countText(loaded))
+            append(" 条")
+        } else {
+            append(countText(loaded))
+            append(" 条")
+        }
+    }
+    val detailLine = buildString {
+        if (failureCount > 0) {
+            append(countLine)
+        }
+        if (fullSearching) {
+            if (isNotEmpty()) append(" · ")
+            append("正在搜索全部日志…")
+        }
+        if (privateDirHint) {
+            if (isNotEmpty()) append(" · ")
+            append("部分日志在应用私有目录，需 Shizuku 读取")
+        }
+        if (snapshot != null && headTruncatedOf(snapshot)) {
+            if (isNotEmpty()) append(" · ")
+            append("单文件过大，较早内容未载入")
+        }
+    }
+    Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 18.dp, end = 6.dp, top = 2.dp, bottom = 4.dp),
     ) {
-        Text(
-            buildString {
-                if (userLabel.isNotBlank()) {
-                    append(userLabel)
-                    append(" · ")
-                }
-                val hits = fullSearchHits
-                if (hits != null) {
-                    append("已在全部日志中搜索：命中 ")
-                    append(countText(hits))
-                    append(" 条")
-                } else if (filtered) {
-                    append("匹配 ")
-                    append(countText(matched))
-                    append(" / 已加载 ")
-                    append(countText(loaded))
-                    append(" 条")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (failureCount > 0) {
+                    countText(failureCount) + " 个文件读取失败"
                 } else {
-                    append(countText(loaded))
-                    append(" 条")
-                }
-                if (fullSearching) {
-                    append(" · 正在搜索全部日志…")
-                }
-                if (privateDirHint) {
-                    append(" · 部分日志在应用私有目录，需 Shizuku 读取")
-                }
-                if (snapshot != null && headTruncatedOf(snapshot)) {
-                    append(" · 单文件过大，较早内容未载入")
-                }
-                if (snapshot != null && snapshot.failures.isNotEmpty()) {
-                    append(" · ")
-                    append(snapshot.failures.size)
-                    append(" 个文件读取失败")
-                }
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (refreshing) {
-            Spacer(Modifier.width(6.dp))
-            CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
+                    countLine
+                },
+                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                color = if (failureCount > 0) {
+                    MiuixTheme.colorScheme.error
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (refreshing) {
+                Spacer(Modifier.width(6.dp))
+                CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
+            }
+            Spacer(Modifier.weight(1f))
+            if (filtered) {
+                TinyTextButton("重置筛选", onReset)
+            }
         }
-        Spacer(Modifier.weight(1f))
-        if (filtered) {
-            TinyTextButton("重置筛选", onReset)
+        if (detailLine.isNotBlank()) {
+            Text(
+                detailLine,
+                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
@@ -844,8 +806,8 @@ internal fun LoadMoreFooter(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "正在加载更早的日志…",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
 
@@ -857,17 +819,17 @@ internal fun LoadMoreFooter(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "已加载 " + countText(loaded) + " 条 · 还有 " + pendingFiles +
+                    "还有 " + countText(pendingFiles) +
                         " 个文件未读取，点击继续加载",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                    color = MiuixTheme.colorScheme.primary,
                 )
             }
 
             else -> Text(
-                "已加载全部日志，共 " + countText(loaded) + " 条",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
+                "已加载全部日志",
+                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                color = MiuixTheme.colorScheme.outline,
             )
         }
     }
@@ -885,8 +847,8 @@ internal fun TinyTextButton(text: String, onClick: () -> Unit) {
     ) {
         Text(
             text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.primary,
             maxLines = 1,
         )
     }
@@ -923,7 +885,7 @@ private fun RuntimeLogList(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 120.dp),
             ) {
                 when {
                     !runtime.hasAccess -> item(key = "state:no-access") {
@@ -943,15 +905,15 @@ private fun RuntimeLogList(
                         LogStateCard(
                             title = "读取失败",
                             body = runtime.error,
-                            action = null,
-                            onAction = {},
+                            action = "重试",
+                            onAction = onRefresh,
                         )
                     }
 
                     runtime.entries.isEmpty() && rows.isEmpty() -> item(key = "state:empty") {
                         LogStateCard(
                             title = "暂无运行日志",
-                            body = "已安装模块的应用运行后才会生成日志，路径为 Android/data/应用包名/.logs。下拉可刷新",
+                            body = "已安装模块的应用运行后才会生成日志，路径为 Android/data/应用包名/.logs。下拉可刷新。",
                             action = null,
                             onAction = {},
                         )
@@ -997,8 +959,15 @@ private fun RuntimeLogList(
                     }
                 }
 
-                if (rows.isNotEmpty() && !fullSearchActive) {
+                if (rows.isNotEmpty() && !fullSearchActive && (runtime.pendingFiles > 0 || runtime.loadingMore)) {
                     item(key = "state:load-more") {
+                        LoadMoreFooter(
+                            loadingMore = runtime.loadingMore,
+                            hasMore = runtime.pendingFiles > 0,
+                            loaded = runtime.entries.size,
+                            pendingFiles = runtime.pendingFiles,
+                            onLoadMore = onLoadMore,
+                        )
                     }
                 }
             }
@@ -1007,15 +976,15 @@ private fun RuntimeLogList(
                 Text(
                     if (state.timeOrder == TimeOrder.NewestFirst) "有新日志 · 跳到最新 ↑"
                     else "有新日志 · 跳到末尾 ↓",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = 24.dp)
                         .clip(xpShape(18.dp))
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .background(MiuixTheme.colorScheme.secondaryContainer)
                         .combinedClickable(onClick = onJumpLatest, onLongClick = null)
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }
@@ -1041,15 +1010,15 @@ private fun CrashList(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 120.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp),
         ) {
             when {
                 total == 0 -> item(key = "state:empty-crash") {
                     LogStateCard(
                         title = if (crashImportError != null) "崩溃记录导入失败" else "暂无崩溃记录",
-                        body = crashImportError ?: "被注入应用崩溃或管理器异常退出后会生成记录。下拉可刷新",
-                        action = null,
-                        onAction = {},
+                        body = crashImportError ?: "被注入应用崩溃或管理器异常退出后会生成记录。下拉可刷新。",
+                        action = if (crashImportError != null) "重试" else null,
+                        onAction = onRefresh,
                     )
                 }
 
@@ -1076,52 +1045,53 @@ private fun CrashCard(report: CrashReport, query: String) {
         else CrashCatalog.hostPackageOf(report.path) ?: "宿主"
     }
     val time = remember(report.path) { CrashCatalog.timeText(CrashCatalog.timeOf(report)) }
-    val highlight = MaterialTheme.colorScheme.primary
+    val highlight = MiuixTheme.colorScheme.primary
     Column(
         Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = { expanded = !expanded }, onLongClick = null)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SourceBadge(source)
             Spacer(Modifier.width(8.dp))
             Text(
                 time,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(6.dp))
         when (report) {
             is CrashReport.Parsed -> CrashParsedBody(report, expanded, query, highlight)
             is CrashReport.Unreadable -> Text(
                 text = highlightMatches("无法解析 · " + report.reason, query, highlight),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error,
             )
 
             is CrashReport.OwnText -> CrashTextBody(report, expanded, query, highlight)
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.3f))
 }
 
 @Composable
 private fun SourceBadge(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        style = MiuixTheme.textStyles.footnote2,
+        fontWeight = FontWeight.SemiBold,
+        color = MiuixTheme.colorScheme.onPrimaryContainer,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(xpShape(6.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .background(MiuixTheme.colorScheme.primaryContainer)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
 
@@ -1137,30 +1107,30 @@ private fun CrashParsedBody(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = highlightMatches(signal, query, highlight),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.error,
+            color = MiuixTheme.colorScheme.error,
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = " · " + header.process,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
     }
     Text(
-        text = "故障地址 " + CrashCatalog.hex(header.faultAddr) + " · " + report.frames.size + " 帧",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        text = "故障地址 " + CrashCatalog.hex(header.faultAddr) + " · " + countText(report.frames.size) + " 帧",
+        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     )
     if (report.autoRemoved) {
         Text(
             text = "已自动移出作用域",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.tertiary,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.padding(top = 2.dp),
         )
     }
@@ -1180,22 +1150,22 @@ private fun CrashParsedBody(
         if (report.truncated) {
             Text(
                 "记录不完整（已截断）",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.tertiary,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
         if (report.resolvedFrames.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(
                 "帧",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             report.resolvedFrames.forEachIndexed { index, frame ->
                 Text(
                     text = index.toString() + "  " + CrashCatalog.frameText(frame),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
+                    color = MiuixTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -1203,14 +1173,14 @@ private fun CrashParsedBody(
             Spacer(Modifier.height(8.dp))
             Text(
                 "面包屑",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             report.crumbs.forEach { crumb ->
                 Text(
                     text = CrashCatalog.crumbText(crumb, header.timeMillis),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
@@ -1228,15 +1198,17 @@ private fun CrashTextBody(
     val summary = text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
     Text(
         text = highlightMatches(if (expanded) text else summary, query, highlight),
-        style = MaterialTheme.typography.bodySmall,
+        style = MiuixTheme.textStyles.footnote1.copy(
+            lineHeight = MiuixTheme.textStyles.footnote1.fontSize * 1.55f,
+        ),
         maxLines = if (expanded) Int.MAX_VALUE else 3,
         overflow = TextOverflow.Ellipsis,
     )
     if (!expanded && text.length > summary.length) {
         Text(
             "展开查看完整记录",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 2.dp),
         )
     }
@@ -1247,16 +1219,16 @@ private fun DetailLine(label: String, value: String) {
     Row(Modifier.padding(vertical = 1.dp)) {
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.width(52.dp),
         )
-        Text(value, style = MaterialTheme.typography.labelSmall)
+        Text(value, style = MiuixTheme.textStyles.footnote2)
     }
 }
 
 @Composable
-private fun LogStateCard(
+internal fun LogStateCard(
     title: String,
     body: String,
     action: String?,
@@ -1265,25 +1237,30 @@ private fun LogStateCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 28.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .clip(xpShape(16.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 20.dp, vertical = 24.dp),
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MiuixTheme.textStyles.subtitle,
             fontWeight = FontWeight.SemiBold,
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            body,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (body.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                body,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
         if (action != null) {
             Spacer(Modifier.height(14.dp))
             Row(
                 Modifier
                     .clip(xpShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .background(MiuixTheme.colorScheme.primaryContainer)
                     .combinedClickable(onClick = onAction, onLongClick = null)
                     .padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1292,13 +1269,13 @@ private fun LogStateCard(
                     Icons.Rounded.Refresh,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MiuixTheme.colorScheme.onPrimaryContainer,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     action,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onPrimaryContainer,
                 )
             }
         }
@@ -1318,8 +1295,8 @@ private fun LogLoadingCard(text: String) {
         Spacer(Modifier.width(10.dp))
         Text(
             text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
 }
@@ -1330,39 +1307,13 @@ private fun EmptyResultCard(
     onReset: () -> Unit,
     searchedAll: Boolean = false,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 30.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            if (query.isBlank()) "当前筛选下没有日志" else "没有匹配「" + query + "」的日志",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (searchedAll) "已在全部日志中搜索，没有命中。"
-            else "搜索只覆盖已加载的日志，可重置筛选后再试。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier
-                .clip(xpShape(14.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .combinedClickable(onClick = onReset, onLongClick = null)
-                .padding(horizontal = 18.dp, vertical = 11.dp),
-        ) {
-            Text(
-                "重置筛选",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-    }
+    LogStateCard(
+        title = if (query.isBlank()) "当前筛选下没有日志" else "没有匹配「" + query + "」的日志",
+        body = if (searchedAll) "已在全部日志中搜索，没有命中。"
+        else "搜索只覆盖已加载的日志，可重置筛选后再试。",
+        action = "重置筛选",
+        onAction = onReset,
+    )
 }
 
 @Composable
@@ -1387,62 +1338,57 @@ private fun ModuleHeaderRow(
                 append(group.targets.joinToString("、"))
                 append(" · ")
             }
-            append(group.entries.size)
+            append(countText(group.entries.size))
             append(" 条")
         }
     }
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(xpShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpen)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(horizontal = 16.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Text(
+            if (group.framework) LogLayer.Framework.label else LogLayer.Module.label,
+            style = MiuixTheme.textStyles.footnote2,
+            fontWeight = FontWeight.SemiBold,
+            color = if (group.framework) MiuixTheme.colorScheme.onSurfaceVariantSummary
+            else MiuixTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier
+                .clip(xpShape(6.dp))
+                .background(
+                    if (group.framework) MiuixTheme.colorScheme.surfaceContainer
+                    else MiuixTheme.colorScheme.primaryContainer,
+                )
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        Spacer(Modifier.size(8.dp))
+        Column(Modifier.weight(1f)) {
             Text(
-                if (group.framework) LogLayer.Framework.label else LogLayer.Module.label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (group.framework) MaterialTheme.colorScheme.onTertiaryContainer
-                else MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier
-                    .clip(xpShape(6.dp))
-                    .background(
-                        if (group.framework) MaterialTheme.colorScheme.tertiaryContainer
-                        else MaterialTheme.colorScheme.primaryContainer,
-                    )
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                title,
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.size(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = "查看该模块日志",
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(
+                subtitle,
+                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = "查看该模块日志",
+            modifier = Modifier.size(20.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
     }
 }
 
@@ -1450,11 +1396,12 @@ private fun ModuleHeaderRow(
 internal fun DayRow(day: String) {
     Text(
         day,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MiuixTheme.textStyles.footnote2,
+        fontWeight = FontWeight.SemiBold,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 26.dp, end = 16.dp, top = 10.dp, bottom = 3.dp),
+            .padding(start = 26.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
     )
 }
 
@@ -1470,11 +1417,19 @@ internal fun LogEntryItem(
     onCopy: () -> Unit,
 ) {
     val truncated = remember(entry.id) { summaryTruncated(entry) }
+    val level = remember(entry.id) { levelOf(entry) }
+    val levelTint = levelColor(level)
+    val dotSize = when (level) {
+        LogLevel.Error -> 8.dp
+        LogLevel.Warn -> 6.dp
+        LogLevel.Info -> 5.dp
+        else -> 4.dp
+    }
     val description = remember(entry.id, timeline, truncated) {
         buildString {
-            append(entry.day)
-            append(' ')
             append(entry.timeText)
+            append(' ')
+            append(level.label)
             append(' ')
             if (timeline) {
                 append(entry.module)
@@ -1487,7 +1442,7 @@ internal fun LogEntryItem(
             if (truncated) append("，可展开查看全文")
         }
     }
-    val highlight = MaterialTheme.colorScheme.primary
+    val highlight = MiuixTheme.colorScheme.primary
     val body = remember(entry.id, expanded, query, highlight) {
         highlightMatches(if (expanded) entry.message else summaryOf(entry), query, highlight)
     }
@@ -1497,6 +1452,7 @@ internal fun LogEntryItem(
     Column(
         Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .padding(
                 start = if (modal) 12.dp else 0.dp,
                 end = if (modal) 12.dp else 0.dp,
@@ -1509,29 +1465,47 @@ internal fun LogEntryItem(
             .padding(
                 start = if (modal) 24.dp else 18.dp,
                 end = 16.dp,
-                top = 8.dp,
-                bottom = 8.dp,
+                top = 10.dp,
+                bottom = 10.dp,
             ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                Modifier.size(8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(dotSize)
+                        .clip(CircleShape)
+                        .background(levelTint),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                levelLetter(level),
+                style = MiuixTheme.textStyles.footnote2.copy(
+                    fontFeatureSettings = "tnum",
+                    textAlign = TextAlign.Center,
+                ),
+                fontWeight = if (level == LogLevel.Error || level == LogLevel.Warn) FontWeight.SemiBold else FontWeight.Medium,
+                color = levelTint,
+                modifier = Modifier.width(12.dp),
             )
-            Spacer(Modifier.size(7.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 entry.timeText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum"),
+                fontWeight = if (level == LogLevel.Error || level == LogLevel.Warn) FontWeight.SemiBold else FontWeight.Normal,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             if (timeline) {
                 Spacer(Modifier.size(6.dp))
                 Text(
                     entry.module,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MiuixTheme.textStyles.footnote2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -1539,8 +1513,8 @@ internal fun LogEntryItem(
                 Spacer(Modifier.size(6.dp))
                 Text(
                     entry.target,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1548,21 +1522,25 @@ internal fun LogEntryItem(
         }
         Text(
             text = body,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 2.dp),
+            style = MiuixTheme.textStyles.footnote1.copy(
+                lineHeight = MiuixTheme.textStyles.footnote1.fontSize * 1.55f,
+            ),
+            modifier = Modifier.padding(top = 4.dp),
             maxLines = if (expanded) Int.MAX_VALUE else LOGS_SUMMARY_MAX_LINES,
             overflow = TextOverflow.Ellipsis,
         )
         if (detailText != null) {
             Text(
                 text = detailText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
+                style = MiuixTheme.textStyles.footnote1.copy(
+                    lineHeight = MiuixTheme.textStyles.footnote1.fontSize * 1.55f,
+                ),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
         if (truncated) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 TinyTextButton(if (expanded) "收起" else "查看全文", onToggle)
             }
         }
@@ -1570,8 +1548,7 @@ internal fun LogEntryItem(
 }
 
 internal fun countText(value: Int): String =
-    if (value < 1000) value.toString()
-    else String.format(java.util.Locale.US, "%.1fk", value / 1000.0)
+    String.format(java.util.Locale.US, "%,d", value)
 
 internal fun headTruncatedOf(snapshot: RuntimeLogStore.Snapshot): Boolean =
     snapshot.headTruncated

@@ -1,5 +1,4 @@
 package io.xpatch.ui.components
-
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,8 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,12 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.xpatch.ui.theme.AnimationQuality
 import io.xpatch.ui.theme.LocalAnimationQuality
-import io.xpatch.ui.theme.LocalMiuix
 import io.xpatch.ui.theme.Motion
 import io.xpatch.ui.theme.xpShape
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 @Composable
 internal fun SegmentedControl(
     options: List<String>,
@@ -39,10 +34,8 @@ internal fun SegmentedControl(
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit,
 ) {
-    val miuix = LocalMiuix.current
-    val shape = xpShape(if (miuix) 14.dp else 10.dp)
-    val track = if (miuix) MiuixTheme.colorScheme.surfaceContainerHigh
-    else MaterialTheme.colorScheme.surfaceContainerHigh
+    val shape = xpShape(14.dp)
+    val track = MiuixTheme.colorScheme.surfaceContainerHigh
     val reduced = LocalAnimationQuality.current == AnimationQuality.REDUCED
     Row(
         modifier
@@ -56,15 +49,11 @@ internal fun SegmentedControl(
             val selected = index == selectedIndex
             val targetFill = when {
                 !selected -> Color.Transparent
-                miuix -> MiuixTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.primaryContainer
+                else -> MiuixTheme.colorScheme.primary
             }
             val targetText = when {
-                !selected -> if (miuix) MiuixTheme.colorScheme.onSurfaceVariantSummary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-
-                miuix -> MiuixTheme.colorScheme.onPrimary
-                else -> MaterialTheme.colorScheme.onPrimaryContainer
+                !selected -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                else -> MiuixTheme.colorScheme.onPrimary
             }
             val spec: AnimationSpec<Color> = if (reduced) snap<Color>() else Motion.controlColor
             val fill by animateColorAsState(targetFill, animationSpec = spec, label = "segmentFill")
@@ -92,10 +81,10 @@ internal fun SegmentedControl(
                         scaleX = selectedScale
                         scaleY = selectedScale
                     }
-                    .padding(vertical = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (miuix) {
+
                     MiuixText(
                         label,
                         style = MiuixTheme.textStyles.body2,
@@ -104,16 +93,7 @@ internal fun SegmentedControl(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                } else {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+
             }
         }
     }

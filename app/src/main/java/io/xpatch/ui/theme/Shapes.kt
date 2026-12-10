@@ -1,8 +1,6 @@
 package io.xpatch.ui.theme
-
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.material3.Shapes
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -15,7 +13,6 @@ import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.rectangle
 import androidx.graphics.shapes.toPath
 import kotlin.math.min
-
 internal const val Smoothing: Float = 0.6f
 
 private data class ShapeKey(
@@ -163,14 +160,6 @@ internal class SmoothCornerShape(
         return result
     }
 }
-
-internal val XpShapes = Shapes(
-    extraSmall = xpShape(4.dp),
-    small = xpShape(8.dp),
-    medium = xpShape(12.dp),
-    large = xpShape(16.dp),
-    extraLarge = xpShape(28.dp),
-)
 
 internal object ShapeTokens {
     val card: CornerBasedShape = xpShape(16.dp)

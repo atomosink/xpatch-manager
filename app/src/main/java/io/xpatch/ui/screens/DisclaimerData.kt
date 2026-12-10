@@ -25,7 +25,7 @@ internal object DisclaimerData {
                 "本软件是面向 Android 平台的免 Root 模块加载框架管理器，提供模块管理、作用域配置、" +
                     "签名管理、安装包重打包、打包历史与日志排查等本地工具功能。",
                 "本软件为个人技术研究项目，与 Google、LSPosed、LSPatch、NPatch 官方均无隶属或授权关系；" +
-                    "FPA 内置签名的使用已获作者授权。本软件不提供、不分发任何模块，也不对任何目标应用的内容承担责任。",
+                    "本软件不提供、不分发任何模块，也不对任何目标应用的内容承担责任。",
             ),
         ),
         DisclaimerSection(
@@ -69,7 +69,7 @@ internal object DisclaimerData {
             listOf(
                 "本软件以 GPL-3.0 许可发布；部分第三方组件（LSPlant、Dobby、XposedBridge、libxposed、" +
                     "Shizuku、Miuix 等）按其各自许可发布，版权归各自作者所有。LSPatch、NPatch 仅参考设计思路。",
-                "内置签名仅保留 XPatch 自身与获授权的 FPA 签名，不再内置第三方签名私钥。",
+                "内置签名仅保留 XPatch 自身签名，不再内置第三方签名私钥。",
                 "若你是相关权利人并有异议，请通过文末联系方式告知，我们会及时处理。完整清单见仓库 docs/ACKNOWLEDGEMENTS.md。",
             ),
         ),

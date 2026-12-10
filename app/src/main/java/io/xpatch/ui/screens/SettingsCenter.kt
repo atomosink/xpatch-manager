@@ -1,5 +1,4 @@
 package io.xpatch.ui.screens
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.xpatch.data.LiquidGlassLevel
@@ -8,7 +7,6 @@ import io.xpatch.data.ManagerSettings
 import io.xpatch.data.SignatureStore
 import io.xpatch.data.SoftwareSource
 import io.xpatch.data.ThemeColor
-import io.xpatch.data.UiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
 internal class SettingsCenter(
     private val services: ManagerServices,
 ) : ViewModel() {
@@ -68,19 +65,24 @@ internal class SettingsCenter(
         update { it.copy(themeMode = mode) }
     }
 
-    fun setUiStyle(style: UiStyle) {
-        store.setUiStyle(style)
-        update { it.copy(uiStyle = style) }
-    }
-
     fun setThemeColor(color: ThemeColor) {
         store.setThemeColor(color)
         update { it.copy(themeColor = color) }
     }
 
-    fun setDynamicColor(enabled: Boolean) {
-        store.setDynamicColor(enabled)
-        update { it.copy(dynamicColor = enabled) }
+    fun setCustomSeed(seed: Long) {
+        store.setCustomSeed(seed)
+        update { it.copy(customSeed = seed) }
+    }
+
+    fun setMonet(enabled: Boolean) {
+        store.setMonet(enabled)
+        update { it.copy(monet = enabled) }
+    }
+
+    fun setPaletteStyle(style: Int) {
+        store.setPaletteStyle(style)
+        update { it.copy(paletteStyle = style) }
     }
 
     fun setOledDark(enabled: Boolean) {

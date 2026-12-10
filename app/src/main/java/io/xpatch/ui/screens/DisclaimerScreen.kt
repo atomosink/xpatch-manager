@@ -1,5 +1,4 @@
 package io.xpatch.ui.screens
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,20 +16,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.xpatch.ui.theme.LocalMiuix
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.xpShape
 import io.xpatch.ui.util.rememberListBottomPadding
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
+internal val DisclaimerSectionSpacing = 24.dp
 @Composable
 internal fun DisclaimerScreen(modifier: Modifier = Modifier) {
     LazyColumn(
@@ -43,13 +40,13 @@ internal fun DisclaimerScreen(modifier: Modifier = Modifier) {
         ),
     ) {
         item { DisclaimerIntroCard() }
-        item { Spacer(Modifier.height(28.dp)) }
+        item { Spacer(Modifier.height(DisclaimerSectionSpacing)) }
         DisclaimerData.sections.forEachIndexed { index, section ->
             item(key = section.title) {
                 DisclaimerSectionHeader(index + 1, section.title)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(DisclaimerSectionSpacing))
                 DisclaimerParagraphs(section)
-                Spacer(Modifier.height(30.dp))
+                Spacer(Modifier.height(DisclaimerSectionSpacing))
             }
         }
         item { DisclaimerFooter() }
@@ -58,13 +55,12 @@ internal fun DisclaimerScreen(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun DisclaimerIntroCard(modifier: Modifier = Modifier) {
-    val miuix = LocalMiuix.current
-    val container = if (miuix) MiuixTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primaryContainer
-    val content = if (miuix) MiuixTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+    val container = MiuixTheme.colorScheme.surfaceContainer
+    val content = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(xpShape(if (miuix) 16.dp else 24.dp))
+            .clip(xpShape(16.dp))
             .background(container)
             .padding(18.dp),
         verticalAlignment = Alignment.Top,
@@ -78,7 +74,7 @@ internal fun DisclaimerIntroCard(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(14.dp))
         Text(
             DisclaimerData.INTRO,
-            style = if (miuix) MiuixTheme.textStyles.footnote1 else MaterialTheme.typography.bodyMedium,
+            style = MiuixTheme.textStyles.footnote1,
             color = content,
         )
     }
@@ -86,10 +82,9 @@ internal fun DisclaimerIntroCard(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun DisclaimerSectionHeader(number: Int, title: String) {
-    val miuix = LocalMiuix.current
-    val container = if (miuix) MiuixTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primaryContainer
-    val onContainer = if (miuix) MiuixTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
-    val titleColor = if (miuix) MiuixTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface
+    val container = MiuixTheme.colorScheme.surfaceContainerHigh
+    val onContainer = MiuixTheme.colorScheme.onSurface
+    val titleColor = MiuixTheme.colorScheme.onSurface
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -100,7 +95,7 @@ internal fun DisclaimerSectionHeader(number: Int, title: String) {
         ) {
             Text(
                 number.toString(),
-                style = if (miuix) MiuixTheme.textStyles.body2 else MaterialTheme.typography.labelMedium,
+                style = MiuixTheme.textStyles.body2,
                 color = onContainer,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -108,7 +103,7 @@ internal fun DisclaimerSectionHeader(number: Int, title: String) {
         Spacer(Modifier.width(12.dp))
         Text(
             title,
-            style = if (miuix) MiuixTheme.textStyles.title3 else MaterialTheme.typography.titleMedium,
+            style = MiuixTheme.textStyles.title3,
             color = titleColor,
             fontWeight = FontWeight.SemiBold,
         )
@@ -117,14 +112,13 @@ internal fun DisclaimerSectionHeader(number: Int, title: String) {
 
 @Composable
 internal fun DisclaimerParagraphs(section: DisclaimerSection) {
-    val miuix = LocalMiuix.current
-    val bodyColor = if (miuix) MiuixTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface
+    val bodyColor = MiuixTheme.colorScheme.onSurface
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         section.paragraphs.forEachIndexed { index, text ->
             val emphasized = section.highlight && index == section.paragraphs.lastIndex
             Text(
                 text,
-                style = if (miuix) MiuixTheme.textStyles.body2 else MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 color = bodyColor,
                 fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
             )
@@ -134,21 +128,20 @@ internal fun DisclaimerParagraphs(section: DisclaimerSection) {
 
 @Composable
 internal fun DisclaimerFooter() {
-    val miuix = LocalMiuix.current
-    val hint = if (miuix) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant
+    val hint = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             "XPatch " + DisclaimerData.versionLine(),
-            style = if (miuix) MiuixTheme.textStyles.footnote2 else MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = hint,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             "开发者邮箱 " + DisclaimerData.CONTACT,
-            style = if (miuix) MiuixTheme.textStyles.footnote2 else MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = hint,
         )
     }

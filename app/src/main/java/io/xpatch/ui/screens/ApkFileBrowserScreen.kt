@@ -1,5 +1,4 @@
 package io.xpatch.ui.screens
-
 import android.Manifest
 import android.content.Context
 import android.os.Build
@@ -35,9 +34,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -66,9 +62,10 @@ import io.xpatch.ui.components.RowDivider
 import io.xpatch.ui.components.SearchField
 import io.xpatch.ui.format.formatDateTime
 import io.xpatch.ui.format.readableSize
-import io.xpatch.ui.theme.LocalMiuix
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import java.io.File
-
 @Composable
 internal fun ApkFileBrowserScreen(
     onPick: (File) -> Unit,
@@ -270,22 +267,22 @@ private fun PathCard(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 "当前目录",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 path,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -300,8 +297,8 @@ private fun PathCard(
             Icon(
                 if (bookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 contentDescription = if (bookmarked) "取消书签" else "添加书签",
-                tint = if (bookmarked) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
+                tint = if (bookmarked) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -315,7 +312,7 @@ private fun PathCard(
                 Icon(
                     Icons.Rounded.ArrowUpward,
                     contentDescription = "上级目录",
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -329,7 +326,7 @@ private fun PathCard(
             Icon(
                 Icons.Rounded.Refresh,
                 contentDescription = "刷新",
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -343,7 +340,7 @@ private fun PermissionHint(onRequest: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
+            .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
             .clickable { onRequest() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -351,7 +348,7 @@ private fun PermissionHint(onRequest: () -> Unit) {
         Icon(
             Icons.Rounded.Key,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(10.dp))
@@ -362,20 +359,20 @@ private fun PermissionHint(onRequest: () -> Unit) {
                 } else {
                     "未授予存储权限"
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MiuixTheme.colorScheme.onSurface,
             )
             Text(
                 "授权后才能浏览内部存储",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
         Icon(
             Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -389,15 +386,14 @@ private fun BrowserRow(
     caption: String? = null,
     onClick: () -> Unit,
 ) {
-    val miuix = LocalMiuix.current
-    val badgeSize = if (miuix) 42 else 46
+    val badgeSize = 42
     Row(
         Modifier
             .fillMaxWidth()
             .clickable { onClick() }
             .padding(
-                start = if (miuix) 16.dp else 20.dp,
-                end = if (miuix) 16.dp else 20.dp,
+                start = 16.dp,
+                end = 16.dp,
                 top = 10.dp,
                 bottom = 10.dp,
             ),
@@ -407,35 +403,35 @@ private fun BrowserRow(
             Modifier
                 .size(badgeSize.dp)
                 .clip(RoundedCornerShape(badgeSize.dp * 0.3f))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MiuixTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (isDir) Icons.Rounded.Folder else Icons.Rounded.Android,
                 contentDescription = null,
                 tint = if (isDir) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
                 } else {
-                    MaterialTheme.colorScheme.primary
+                    MiuixTheme.colorScheme.primary
                 },
                 modifier = Modifier.size((badgeSize * 0.52f).dp),
             )
         }
-        Spacer(Modifier.width(if (miuix) 14.dp else 16.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 if (caption.isNullOrBlank()) subtitle else subtitle + " · " + caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -444,7 +440,7 @@ private fun BrowserRow(
             Icon(
                 Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp),
             )
         }

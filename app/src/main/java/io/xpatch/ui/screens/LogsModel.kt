@@ -1,7 +1,5 @@
 package io.xpatch.ui.screens
-
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -16,14 +14,8 @@ import androidx.compose.ui.text.withStyle
 import io.xpatch.data.CrashCatalog
 import io.xpatch.data.CrashReport
 import io.xpatch.data.RuntimeLogStore
-import io.xpatch.ui.theme.LocalMiuix
-import io.xpatch.ui.theme.LogAll
-import io.xpatch.ui.theme.LogDebug
-import io.xpatch.ui.theme.LogError
-import io.xpatch.ui.theme.LogInfo
-import io.xpatch.ui.theme.LogWarn
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
-
 internal enum class LogsTab(val label: String) {
     Runtime("运行日志"),
     Crashes("崩溃"),
@@ -79,23 +71,20 @@ internal fun levelOf(entry: RuntimeLogStore.Entry): LogLevel {
 }
 
 @Composable
-internal fun levelColor(level: LogLevel): Color {
-    if (LocalMiuix.current) {
-        return when (level) {
-            LogLevel.Error -> LogError
-            LogLevel.Warn -> LogWarn
-            LogLevel.Info -> LogInfo
-            LogLevel.Debug -> LogDebug
-            LogLevel.All -> LogAll
-        }
-    }
-    return when (level) {
-        LogLevel.Error -> MaterialTheme.colorScheme.error
-        LogLevel.Warn -> MaterialTheme.colorScheme.tertiary
-        LogLevel.Info -> MaterialTheme.colorScheme.primary
-        LogLevel.Debug -> MaterialTheme.colorScheme.onSurfaceVariant
-        LogLevel.All -> MaterialTheme.colorScheme.outline
-    }
+internal fun levelColor(level: LogLevel): Color = when (level) {
+    LogLevel.Error -> MiuixTheme.colorScheme.error
+    LogLevel.Warn -> MiuixTheme.colorScheme.onTertiaryContainer
+    LogLevel.Info -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+    LogLevel.Debug -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+    LogLevel.All -> MiuixTheme.colorScheme.outline
+}
+
+internal fun levelLetter(level: LogLevel): String = when (level) {
+    LogLevel.Error -> "E"
+    LogLevel.Warn -> "W"
+    LogLevel.Info -> "I"
+    LogLevel.Debug -> "D"
+    LogLevel.All -> ""
 }
 
 internal class LogDetailState {
@@ -107,7 +96,8 @@ internal class LogDetailState {
     val expanded = mutableStateMapOf<String, Boolean>()
 
     val filterActive: Boolean
-        get() = level != LogLevel.All ||
+        get() = query.isNotEmpty() ||
+            level != LogLevel.All ||
             dayFrom != null ||
             dayTo != null ||
             timeOrder != TimeOrder.NewestFirst
@@ -176,6 +166,8 @@ internal class LogsState {
 
     val filterActive: Boolean
         get() = layer != LogLayer.All ||
+            query.isNotEmpty() ||
+            crashQuery.isNotEmpty() ||
             apps.isNotEmpty() ||
             view != LogViewMode.Module ||
             groupOrder != GroupOrder.LayerFirst ||
@@ -500,10 +492,7 @@ internal fun filterGroupEntries(
         if (level != LogLevel.All && levelOf(entry) != level) return@filter false
         if (low != null && entry.day < low) return@filter false
         if (high != null && entry.day > high) return@filter false
-        if (needle.isNotEmpty() &&
-            !entry.message.contains(needle, true) &&
-            !entry.detail.contains(needle, true)
-        ) {
+        if (needle.isNotEmpty() && !matchesLog(entry, needle, emptyMap())) {
             return@filter false
         }
         true

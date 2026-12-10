@@ -1,11 +1,9 @@
 package io.xpatch.ui.screens
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,21 +13,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,11 +40,12 @@ import io.xpatch.data.RuntimeLogStore
 import io.xpatch.ui.components.BottomSheet
 import io.xpatch.ui.components.SearchField
 import io.xpatch.ui.components.SheetHeader
-import io.xpatch.ui.theme.LocalMiuix
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.xpShape
+import io.xpatch.ui.theme.HitArea
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun LogModuleScreen(
@@ -96,7 +90,7 @@ internal fun LogModuleScreen(
             total = entries.size,
             filteredCount = filtered.size,
             counts = counts,
-            filterActive = state.filterActive || state.query.isNotEmpty(),
+            filterActive = state.filterActive,
             onOpenFilter = { filterOpen = true },
             onReset = { state.reset() },
         )
@@ -105,11 +99,11 @@ internal fun LogModuleScreen(
         SearchField(
             value = state.query,
             onValueChange = { state.query = it },
-            placeholder = "搜索该模块的日志内容",
+            placeholder = "搜索日志",
         )
         if (filtered.isEmpty()) {
             EmptyModuleCard(
-                hasFilters = state.filterActive || state.query.isNotEmpty(),
+                hasFilters = state.filterActive,
                 onReset = { state.reset() },
             )
         } else {
@@ -146,13 +140,11 @@ private fun ModuleSummaryCard(
     onOpenFilter: () -> Unit,
     onReset: () -> Unit,
 ) {
-    val miuix = LocalMiuix.current
-    val container = if (miuix) MiuixTheme.colorScheme.surfaceContainerHigh
-    else MaterialTheme.colorScheme.surfaceContainerHigh
+    val container = MiuixTheme.colorScheme.surfaceContainerHigh
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .clip(xpShape(18.dp))
             .background(container)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -160,7 +152,7 @@ private fun ModuleSummaryCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 module,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -168,8 +160,8 @@ private fun ModuleSummaryCard(
             )
             Box(
                 Modifier
-                    .size(40.dp)
-                    .clip(xpShape(12.dp))
+                    .size(HitArea.minimum)
+                    .clip(xpShape(14.dp))
                     .clickable(onClick = onOpenFilter),
                 contentAlignment = Alignment.Center,
             ) {
@@ -177,35 +169,37 @@ private fun ModuleSummaryCard(
                     Icons.Rounded.Tune,
                     contentDescription = "筛选日志",
                     modifier = Modifier.size(20.dp),
-                    tint = if (filterActive) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (filterActive) MiuixTheme.colorScheme.primary
+                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
+        Spacer(Modifier.height(2.dp))
         Text(
             if (targets.size == 1) targets.first() else targets.joinToString("、"),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (filteredCount == total) "$total 条" else "$filteredCount / $total 条",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (filteredCount == total) countText(total) + " 条"
+                else countText(filteredCount) + " / " + countText(total) + " 条",
+                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.weight(1f))
             if (filterActive) {
                 Text(
                     "重置",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier
-                        .clip(xpShape(8.dp))
+                        .clip(xpShape(10.dp))
                         .combinedClickable(onClick = onReset, onLongClick = null)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }
@@ -228,19 +222,20 @@ private fun LevelChip(level: LogLevel, count: Int) {
         Modifier
             .clip(xpShape(8.dp))
             .background(dot.copy(alpha = 0.14f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(6.dp)
+                .size(8.dp)
                 .clip(CircleShape)
                 .background(dot),
         )
-        Spacer(Modifier.width(5.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
-            level.short + " " + count,
-            style = MaterialTheme.typography.labelSmall,
+            level.short + " " + countText(count),
+            style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Medium,
             color = dot,
         )
     }
@@ -257,53 +252,45 @@ private fun ModuleLogList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
     ) {
         itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
             val previousDay = entries.getOrNull(index - 1)?.day
             if (entry.day != previousDay) {
-                DayRow(entry.day)
+                Box(Modifier.fillMaxWidth().padding(start = 10.dp)) {
+                    DayRow(entry.day)
+                }
             }
-            LogEntryItem(
-                entry = entry,
-                query = state.query,
-                expanded = state.expanded[entry.id] ?: false,
-                timeline = false,
-                modal = true,
-                last = index == entries.lastIndex,
-                onToggle = { state.toggleEntry(entry.id) },
-                onCopy = { onCopy(entry) },
-            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .clip(xpShape(16.dp))
+                    .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                LogEntryItem(
+                    entry = entry,
+                    query = state.query,
+                    expanded = state.expanded[entry.id] ?: false,
+                    timeline = false,
+                    modal = true,
+                    last = index == entries.lastIndex,
+                    onToggle = { state.toggleEntry(entry.id) },
+                    onCopy = { onCopy(entry) },
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun EmptyModuleCard(hasFilters: Boolean, onReset: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 30.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            if (hasFilters) "当前筛选下没有日志" else "该模块暂无日志",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        if (hasFilters) {
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "重置筛选",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier
-                    .clip(xpShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .combinedClickable(onClick = onReset, onLongClick = null)
-                    .padding(horizontal = 18.dp, vertical = 11.dp),
-            )
-        }
-    }
+    LogStateCard(
+        title = if (hasFilters) "当前筛选下没有日志" else "该模块暂无日志",
+        body = if (hasFilters) "搜索只覆盖已加载的日志，可重置筛选后再试。" else "",
+        action = if (hasFilters) "重置筛选" else null,
+        onAction = onReset,
+    )
 }
 
 @Composable
@@ -333,7 +320,7 @@ internal fun LogDetailFilterPanel(
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         FilterLabel("时间顺序")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TimeOrder.entries.forEach { order ->
@@ -346,7 +333,7 @@ internal fun LogDetailFilterPanel(
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         FilterLabel("按日期")
         FlowRowCompat {
             FilterChip(
@@ -379,9 +366,9 @@ internal fun LogDetailFilterPanel(
 private fun FilterLabel(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 6.dp),
+        style = MiuixTheme.textStyles.footnote1,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(bottom = 8.dp),
     )
 }
 
@@ -389,8 +376,8 @@ private fun FilterLabel(text: String) {
 private fun FlowRowCompat(content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit) {
     androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
 }
@@ -403,15 +390,16 @@ private fun FilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val accent = level?.let { levelColor(it) } ?: MaterialTheme.colorScheme.primary
-    val container = if (selected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh
-    val content = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = level?.let { levelColor(it) } ?: MiuixTheme.colorScheme.primary
+    val container = if (selected) accent.copy(alpha = 0.24f) else MiuixTheme.colorScheme.surfaceContainerHigh
+    val content = if (selected) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary
     Row(
         Modifier
+            .heightIn(min = HitArea.minimum)
             .clip(CircleShape)
             .background(container)
             .combinedClickable(onClick = onClick, onLongClick = null)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (level != null && level != LogLevel.All) {
@@ -428,10 +416,10 @@ private fun FilterChip(
                 append(label ?: level?.label.orEmpty())
                 if (count != null) {
                     append(" ")
-                    append(count)
+                    append(countText(count))
                 }
             },
-            style = MaterialTheme.typography.labelMedium,
+            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
             color = content,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,

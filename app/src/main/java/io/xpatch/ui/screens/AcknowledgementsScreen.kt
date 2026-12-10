@@ -1,5 +1,4 @@
 package io.xpatch.ui.screens
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,11 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,17 +26,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import io.xpatch.ui.theme.HitArea
-import io.xpatch.ui.theme.LocalMiuix
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.PagePad
 import io.xpatch.ui.theme.Radius
 import io.xpatch.ui.theme.Space
-import io.xpatch.ui.theme.ShapeTokens
 import io.xpatch.ui.theme.xpShape
 import io.xpatch.ui.util.rememberListBottomPadding
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 @Composable
 internal fun AcknowledgementsScreen(modifier: Modifier = Modifier) {
     val uriHandler = LocalUriHandler.current
@@ -83,13 +77,12 @@ internal fun AcknowledgementsScreen(modifier: Modifier = Modifier) {
 
 @Composable
 private fun AcknowledgementsIntroCard(modifier: Modifier = Modifier) {
-    val miuix = LocalMiuix.current
-    val container = if (miuix) MiuixTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primaryContainer
-    val content = if (miuix) MiuixTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+    val container = MiuixTheme.colorScheme.primaryContainer
+    val content = MiuixTheme.colorScheme.onPrimaryContainer
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(if (miuix) xpShape(Radius.card) else ShapeTokens.card)
+            .clip(xpShape(Radius.card))
             .background(container)
             .padding(Space.l),
         verticalAlignment = Alignment.Top,
@@ -103,7 +96,7 @@ private fun AcknowledgementsIntroCard(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(Space.m))
         Text(
             AcknowledgementsData.INTRO,
-            style = if (miuix) MiuixTheme.textStyles.footnote1 else MaterialTheme.typography.bodyMedium,
+            style = MiuixTheme.textStyles.footnote1,
             color = content,
             modifier = Modifier.weight(1f),
         )
@@ -112,17 +105,16 @@ private fun AcknowledgementsIntroCard(modifier: Modifier = Modifier) {
 
 @Composable
 private fun AcknowledgementLine(entry: AcknowledgementEntry, onOpen: () -> Unit) {
-    val miuix = LocalMiuix.current
-    val primary = if (miuix) MiuixTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
-    val body = if (miuix) MiuixTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface
-    val hint = if (miuix) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant
+    val primary = MiuixTheme.colorScheme.primary
+    val body = MiuixTheme.colorScheme.onSurface
+    val hint = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val linked = entry.url.isNotEmpty()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = if (linked) ripple(color = primary) else null,
+                indication = if (linked) LocalIndication.current else null,
                 enabled = linked,
                 onClick = onOpen,
             )
@@ -133,14 +125,14 @@ private fun AcknowledgementLine(entry: AcknowledgementEntry, onOpen: () -> Unit)
         Column(Modifier.weight(1f)) {
             Text(
                 entry.name,
-                style = if (miuix) MiuixTheme.textStyles.body2 else MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
                 color = if (linked) primary else body,
             )
             Spacer(Modifier.height(Space.xs))
             Text(
                 entry.meta,
-                style = if (miuix) MiuixTheme.textStyles.footnote2 else MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 color = hint,
             )
         }
@@ -158,9 +150,8 @@ private fun AcknowledgementLine(entry: AcknowledgementEntry, onOpen: () -> Unit)
 
 @Composable
 private fun AcknowledgementsFooter(uriHandler: androidx.compose.ui.platform.UriHandler) {
-    val miuix = LocalMiuix.current
-    val primary = if (miuix) MiuixTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
-    val hint = if (miuix) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant
+    val primary = MiuixTheme.colorScheme.primary
+    val hint = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -168,7 +159,7 @@ private fun AcknowledgementsFooter(uriHandler: androidx.compose.ui.platform.UriH
     ) {
         Text(
             AcknowledgementsData.CONTRIBUTORS_NOTE,
-            style = if (miuix) MiuixTheme.textStyles.body2 else MaterialTheme.typography.bodyMedium,
+            style = MiuixTheme.textStyles.body2,
             color = primary,
             fontWeight = FontWeight.SemiBold,
         )
@@ -177,7 +168,7 @@ private fun AcknowledgementsFooter(uriHandler: androidx.compose.ui.platform.UriH
                 .clip(xpShape(Radius.control))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = primary),
+                    indication = LocalIndication.current,
                 ) {
                     runCatching { uriHandler.openUri(AcknowledgementsData.FULL_LIST_URL) }
                 }
@@ -187,7 +178,7 @@ private fun AcknowledgementsFooter(uriHandler: androidx.compose.ui.platform.UriH
         ) {
             Text(
                 "完整许可清单见仓库 docs/ACKNOWLEDGEMENTS.md",
-                style = if (miuix) MiuixTheme.textStyles.footnote2 else MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 color = hint,
             )
         }
@@ -195,15 +186,9 @@ private fun AcknowledgementsFooter(uriHandler: androidx.compose.ui.platform.UriH
 }
 
 @Composable
-private fun ackContainer() = if (LocalMiuix.current) {
+private fun ackContainer() =
     MiuixTheme.colorScheme.surface
-} else {
-    MaterialTheme.colorScheme.surfaceContainer
-}
 
 @Composable
-private fun ackDivider() = if (LocalMiuix.current) {
+private fun ackDivider() =
     MiuixTheme.colorScheme.surfaceContainerHighest
-} else {
-    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-}

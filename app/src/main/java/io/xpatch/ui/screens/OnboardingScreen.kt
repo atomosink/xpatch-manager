@@ -1,6 +1,4 @@
 package io.xpatch.ui.screens
-
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -18,10 +16,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -39,13 +33,14 @@ import androidx.compose.ui.unit.dp
 import io.xpatch.data.ManagerServices
 import io.xpatch.data.PermissionCenter
 import io.xpatch.data.ShellStatus
-import io.xpatch.ui.theme.LocalMiuix
+import io.xpatch.ui.util.rememberShowMessage
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.xpShape
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 @Composable
 internal fun OnboardingScreen(
     onAcceptDisclaimer: () -> Unit,
@@ -53,7 +48,7 @@ internal fun OnboardingScreen(
     onExit: () -> Unit,
 ) {
     val context = LocalContext.current
-    val miuix = LocalMiuix.current
+    val showMessage = rememberShowMessage()
     var step by remember { mutableIntStateOf(0) }
     var deniedRuntime by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -94,31 +89,15 @@ internal fun OnboardingScreen(
                         when {
                             state.status == ShellStatus.NOT_INSTALLED -> {
                                 if (!PermissionCenter.openShizuku(context)) {
-                                    Toast.makeText(
-                                        context,
-                                        "未找到可安装 Shizuku 的应用商店，可先跳过",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    showMessage("未找到可安装 Shizuku 的商店")
                                 }
                             }
 
-                            !registry.managerInstalled -> Toast.makeText(
-                                context,
-                                "Shizuku 未安装在当前用户，请先在主用户打开 XPatch",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            !registry.managerInstalled -> showMessage("Shizuku 未安装在当前用户")
 
-                            state.available -> Toast.makeText(
-                                context,
-                                "Shizuku 未授权，可先跳过",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            state.available -> showMessage("Shizuku 未授权")
 
-                            else -> Toast.makeText(
-                                context,
-                                "请先启动 Shizuku，可先跳过",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            else -> showMessage("Shizuku 未启动")
                         }
                     }
                     refreshTick++
@@ -128,14 +107,14 @@ internal fun OnboardingScreen(
             else -> {
                 PermissionCenter.openSettingsPage(context, item.id) { message ->
                     if (message != null) {
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        showMessage(message)
                     }
                 }
             }
         }
     }
 
-    val background = if (miuix) MiuixTheme.colorScheme.background else MaterialTheme.colorScheme.background
+    val background = MiuixTheme.colorScheme.background
     Column(
         Modifier
             .fillMaxSize()
@@ -145,11 +124,19 @@ internal fun OnboardingScreen(
             .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(18.dp))
-        Text(
-            if (step == 0) "欢迎使用 XPatch" else "所需权限",
-            style = if (miuix) MiuixTheme.textStyles.headline1 else MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (step == 0) "免责声明" else "所需权限",
+                style = MiuixTheme.textStyles.headline1,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                (step + 1).toString() + "/2",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             if (step == 0) {
@@ -157,8 +144,8 @@ internal fun OnboardingScreen(
             } else {
                 "以下权限用于核心功能，你也可以先跳过，之后在系统设置里统一开启"
             },
-            style = if (miuix) MiuixTheme.textStyles.footnote1 else MaterialTheme.typography.bodySmall,
-            color = if (miuix) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(18.dp))
         Box(Modifier.weight(1f)) {
@@ -169,12 +156,12 @@ internal fun OnboardingScreen(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     DisclaimerIntroCard()
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(DisclaimerSectionSpacing))
                     DisclaimerData.sections.forEachIndexed { index, section ->
                         DisclaimerSectionHeader(index + 1, section.title)
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(DisclaimerSectionSpacing))
                         DisclaimerParagraphs(section)
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(DisclaimerSectionSpacing))
                     }
                     DisclaimerFooter()
                     Spacer(Modifier.height(12.dp))
@@ -195,8 +182,8 @@ internal fun OnboardingScreen(
                     if (deniedRuntime) {
                         Text(
                             "你拒绝了部分权限，应用内不会再反复弹窗；需要时请前往系统设置统一开启。",
-                            style = if (miuix) MiuixTheme.textStyles.footnote1 else MaterialTheme.typography.bodySmall,
-                            color = if (miuix) MiuixTheme.colorScheme.error else MaterialTheme.colorScheme.error,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.error,
                         )
                     }
                 }
@@ -211,8 +198,10 @@ internal fun OnboardingScreen(
                     step = 1
                 }
             } else {
-                OnboardingButton("跳过", primary = false, Modifier.weight(1f), onClick = onComplete)
-                OnboardingButton("完成", primary = true, Modifier.weight(1f), onClick = onComplete)
+                OnboardingButton("返回", primary = false, Modifier.weight(1f)) {
+                    step = 0
+                }
+                OnboardingButton("开始使用", primary = true, Modifier.weight(1f), onClick = onComplete)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -224,16 +213,15 @@ private fun PermissionRow(
     item: PermissionCenter.Item,
     onAction: () -> Unit,
 ) {
-    val miuix = LocalMiuix.current
-    val card = if (miuix) MiuixTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainer
+    val card = MiuixTheme.colorScheme.surfaceContainer
     val granted = item.granted
-    val grantedColor = if (miuix) MiuixTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.tertiaryContainer
-    val grantedOn = if (miuix) MiuixTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
-    val hintColor = if (miuix) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant
+    val grantedColor = MiuixTheme.colorScheme.tertiaryContainer
+    val grantedOn = MiuixTheme.colorScheme.onTertiaryContainer
+    val hintColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(xpShape(if (miuix) 16.dp else 20.dp))
+            .clip(xpShape(16.dp))
             .background(card)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -241,14 +229,14 @@ private fun PermissionRow(
         Column(Modifier.weight(1f)) {
             Text(
                 item.title,
-                style = if (miuix) MiuixTheme.textStyles.body1 else MaterialTheme.typography.bodyLarge,
+                style = MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 item.reason,
-                style = if (miuix) MiuixTheme.textStyles.footnote1 else MaterialTheme.typography.bodySmall,
-                color = if (miuix) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -260,31 +248,39 @@ private fun PermissionRow(
         ) {
             Text(
                 if (granted) "已授权" else "未授权",
-                style = if (miuix) MiuixTheme.textStyles.footnote2 else MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 color = if (granted) grantedOn else hintColor,
             )
         }
-        if (!granted) {
-            Spacer(Modifier.width(10.dp))
-            OnboardingTextAction(
-                label = when (item.kind) {
-                    PermissionCenter.Kind.RUNTIME -> "申请"
-                    PermissionCenter.Kind.PRIVILEGED -> "去授权"
-                    else -> "去设置"
-                },
-                onClick = onAction,
-            )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.width(64.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!granted) {
+                OnboardingTextAction(
+                    label = when (item.kind) {
+                        PermissionCenter.Kind.RUNTIME -> "申请"
+                        PermissionCenter.Kind.PRIVILEGED -> "去授权"
+                        else -> "去设置"
+                    },
+                    onClick = onAction,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun OnboardingTextAction(label: String, onClick: () -> Unit) {
-    val miuix = LocalMiuix.current
-    val color = if (miuix) MiuixTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
-    androidx.compose.material3.TextButton(onClick = onClick) {
-        Text(label, color = color, style = MaterialTheme.typography.labelLarge)
-    }
+    MiuixTextButton(
+        text = label,
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(
+            color = Color.Transparent,
+            textColor = MiuixTheme.colorScheme.primary,
+        ),
+    )
 }
 
 @Composable
@@ -294,31 +290,11 @@ private fun OnboardingButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    if (LocalMiuix.current) {
-        if (primary) {
-            MiuixButton(onClick = onClick, modifier = modifier.height(48.dp)) {
-                MiuixText(label, style = MiuixTheme.textStyles.button)
-            }
-        } else {
-            MiuixTextButton(text = label, onClick = onClick, modifier = modifier.height(48.dp))
-        }
-        return
-    }
     if (primary) {
-        Button(
-            onClick = onClick,
-            modifier = modifier.height(48.dp),
-            shape = xpShape(16.dp),
-        ) {
-            Text(label)
+        MiuixButton(onClick = onClick, modifier = modifier.height(48.dp)) {
+            MiuixText(label, style = MiuixTheme.textStyles.button)
         }
     } else {
-        OutlinedButton(
-            onClick = onClick,
-            modifier = modifier.height(48.dp),
-            shape = xpShape(16.dp),
-        ) {
-            Text(label)
-        }
+        MiuixTextButton(text = label, onClick = onClick, modifier = modifier.height(48.dp))
     }
 }

@@ -1,5 +1,4 @@
 package io.xpatch.ui.components
-
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -7,10 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,12 +25,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.xpatch.ui.theme.AnimationQuality
 import io.xpatch.ui.theme.LocalAnimationQuality
-import io.xpatch.ui.theme.LocalMiuix
-import io.xpatch.ui.theme.SwitchKnob
-import io.xpatch.ui.theme.SwitchTrackOff
-import io.xpatch.ui.theme.SwitchTrackOn
 import io.xpatch.ui.theme.xpShape
-
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun JellySwitch(
     checked: Boolean,
@@ -63,7 +56,7 @@ fun JellySwitch(
             knobX.animateTo(
                 targetValue = target,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMediumLow,
                     visibilityThreshold = 0.001f,
                 ),
@@ -79,7 +72,7 @@ fun JellySwitch(
             stretch.animateTo(
                 targetValue = 0f,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMediumLow,
                 ),
             )
@@ -101,10 +94,9 @@ fun JellySwitch(
         if (animateOnSettle) settledCallback.value?.invoke()
     }
 
-    val miuix = LocalMiuix.current
-    val offColor = if (miuix) SwitchTrackOff else MaterialTheme.colorScheme.surfaceContainerHighest
-    val onColor = if (miuix) SwitchTrackOn else MaterialTheme.colorScheme.primary
-    val knobColor = if (miuix) SwitchKnob else MaterialTheme.colorScheme.onPrimary
+    val offColor = MiuixTheme.colorScheme.surfaceContainerHighest
+    val onColor = MiuixTheme.colorScheme.primary
+    val knobColor = MiuixTheme.colorScheme.onPrimary
     val interaction = remember { MutableInteractionSource() }
 
     val progress = knobX.value
@@ -137,7 +129,7 @@ fun JellySwitch(
     ) {
         Box(
             modifier = Modifier
-                .offset(x = left)
+                .graphicsLayer { translationX = left.toPx() }
                 .width(knobWidth)
                 .height(knob)
                 .clip(xpShape(knob / 2))

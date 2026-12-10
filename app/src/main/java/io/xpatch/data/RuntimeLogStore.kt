@@ -11,6 +11,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class RuntimeLogStore(
@@ -50,8 +51,15 @@ class RuntimeLogStore(
         val hasDetail: Boolean get() = detail.isNotEmpty()
 
         val fullText: String
-            get() = "[" + day + "T" + timeText + "] " + module + "@" + target + " " + message +
-                (if (hasDetail) "\n" + detail else "")
+            get() {
+                val stamp = if (timeMillis > 0L) {
+                    SimpleDateFormat(STAMP_PATTERN, Locale.US).format(Date(timeMillis))
+                } else {
+                    day + "T" + timeText
+                }
+                return "[" + stamp + "] " + module + "@" + target + " " + message +
+                    (if (hasDetail) "\n" + detail else "")
+            }
     }
 
     data class Failure(val path: String, val reason: String)
@@ -375,7 +383,7 @@ class RuntimeLogStore(
                 timeMillis = parsed?.time ?: 0L,
                 day = header.take(10),
                 timeText = when {
-                    complete -> header.substring(11, STAMP_LENGTH)
+                    header.length >= 19 -> header.substring(5, 10) + " " + header.substring(11, 19)
                     header.length > 11 -> header.substring(11)
                     else -> header
                 },

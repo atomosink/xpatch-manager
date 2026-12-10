@@ -1,5 +1,4 @@
 package io.xpatch.ui.components
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -12,10 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -44,9 +39,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.xpatch.ui.theme.xpShape
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
 internal sealed interface MdBlock {
     data class Heading(val level: Int, val text: String) : MdBlock
     data class Paragraph(val text: String) : MdBlock
@@ -109,10 +106,11 @@ internal fun rememberMarkdownBlocks(text: String?): List<MdBlock> {
 @Composable
 internal fun MarkdownView(blocks: List<MdBlock>, modifier: Modifier = Modifier) {
     if (blocks.isEmpty()) return
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = xpShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(xpShape(16.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer),
     ) {
         SelectionContainer {
             Column(
@@ -139,7 +137,7 @@ internal fun LazyListScope.markdownItems(blocks: List<MdBlock>, horizontalPaddin
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPadding)
-                    .background(MaterialTheme.colorScheme.surfaceContainer, shape),
+                    .background(MiuixTheme.colorScheme.surfaceContainer, shape),
             ) {
                 SelectionContainer {
                     MarkdownBlock(
@@ -168,24 +166,24 @@ internal fun MarkdownBlock(block: MdBlock, modifier: Modifier = Modifier) {
             is MdBlock.Heading -> Text(
                 text = mdInline(block.text),
                 style = headingStyle(block.level),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MiuixTheme.colorScheme.onSurface,
             )
 
             is MdBlock.Paragraph -> Text(
                 text = mdInline(block.text),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
 
             is MdBlock.BulletList -> Column(Modifier.fillMaxWidth()) {
                 block.items.forEach { item ->
-                    MdListRow(item, MaterialTheme.typography.bodyMedium)
+                    MdListRow(item, MiuixTheme.textStyles.body2)
                 }
             }
 
             is MdBlock.OrderedList -> Column(Modifier.fillMaxWidth()) {
                 block.items.forEach { item ->
-                    MdListRow(item, MaterialTheme.typography.bodyMedium)
+                    MdListRow(item, MiuixTheme.textStyles.body2)
                 }
             }
 
@@ -196,7 +194,7 @@ internal fun MarkdownBlock(block: MdBlock, modifier: Modifier = Modifier) {
             is MdBlock.Table -> MdTable(block)
 
             MdBlock.Divider -> HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.5f),
             )
         }
     }
@@ -216,13 +214,13 @@ private fun MdListRow(item: MdListItem, style: TextStyle) {
         Text(
             text = item.marker,
             style = style,
-            color = MaterialTheme.colorScheme.primary,
+            color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.width(if (item.marker.length > 2) 28.dp else 20.dp),
         )
         Text(
             text = mdInline(item.text),
             style = style,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.weight(1f),
         )
     }
@@ -235,14 +233,14 @@ private fun MdCodeBlock(code: String) {
         Modifier
             .fillMaxWidth()
             .clip(xpShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(MiuixTheme.colorScheme.surfaceContainerHighest)
             .horizontalScroll(scroll)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(
             text = code,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+            color = MiuixTheme.colorScheme.onSurface,
             softWrap = false,
         )
     }
@@ -250,7 +248,7 @@ private fun MdCodeBlock(code: String) {
 
 @Composable
 private fun MdQuote(blocks: List<MdBlock>) {
-    val bar = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    val bar = MiuixTheme.colorScheme.primary.copy(alpha = 0.45f)
     Column(
         Modifier
             .fillMaxWidth()
@@ -278,13 +276,13 @@ private fun MdTable(block: MdBlock.Table) {
             Modifier
                 .fillMaxWidth()
                 .clip(xpShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f))
+                .background(MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f))
                 .horizontalScroll(scroll),
         ) {
             MdTableRow(block.header, cellWidth, true)
             block.rows.forEach { row ->
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.5f),
                 )
                 MdTableRow(row, cellWidth, false)
             }
@@ -294,7 +292,7 @@ private fun MdTable(block: MdBlock.Table) {
 
 @Composable
 private fun MdTableRow(cells: List<String>, cellWidth: Dp, header: Boolean) {
-    val background = if (header) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent
+    val background = if (header) MiuixTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent
     Row(Modifier.background(background)) {
         cells.forEach { cell ->
             Box(
@@ -304,11 +302,11 @@ private fun MdTableRow(cells: List<String>, cellWidth: Dp, header: Boolean) {
             ) {
                 Text(
                     text = mdInline(cell),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = if (header) {
-                        MaterialTheme.colorScheme.onSurface
+                        MiuixTheme.colorScheme.onSurface
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
                     },
                     fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
                 )
@@ -319,11 +317,11 @@ private fun MdTableRow(cells: List<String>, cellWidth: Dp, header: Boolean) {
 
 @Composable
 private fun headingStyle(level: Int): TextStyle = when (level) {
-    1 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-    2 -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-    3 -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-    4 -> MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
-    else -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+    1 -> MiuixTheme.textStyles.title2.copy(fontWeight = FontWeight.Bold)
+    2 -> MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Bold)
+    3 -> MiuixTheme.textStyles.subtitle.copy(fontWeight = FontWeight.SemiBold)
+    4 -> MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold)
+    else -> MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold)
 }
 
 private fun blockTopPadding(block: MdBlock): Dp = when (block) {
@@ -343,9 +341,9 @@ private fun blockBottomPadding(block: MdBlock): Dp = when (block) {
 
 @Composable
 private fun mdInline(raw: String): AnnotatedString {
-    val linkColor = MaterialTheme.colorScheme.primary
-    val codeColor = MaterialTheme.colorScheme.onSurface
-    val codeBackground = MaterialTheme.colorScheme.surfaceContainerHighest
+    val linkColor = MiuixTheme.colorScheme.primary
+    val codeColor = MiuixTheme.colorScheme.onSurface
+    val codeBackground = MiuixTheme.colorScheme.surfaceContainerHighest
     val handler = LocalUriHandler.current
     return remember(raw, linkColor, codeColor, codeBackground, handler) {
         buildMdInline(raw, linkColor, codeColor, codeBackground, handler)

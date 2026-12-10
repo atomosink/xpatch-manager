@@ -1,39 +1,33 @@
 package io.xpatch.data
-
 import android.content.Context
 import io.xpatch.patch.InstallHelper
 import io.xpatch.patch.PatchLog
-
 enum class HookCore(val label: String, val index: Int) {
     XPLANT("LSPlant", 0),
     NOINLINE("LSPlant NoInline", 1),
     PINE("Pine", 2),
 }
 
-enum class UiStyle(val index: Int, val label: String) {
-    MIUIX(1, "MiuiX"),
-    MATERIAL3(0, "Material"),
-    ;
-
-    companion object {
-        fun of(index: Int): UiStyle = entries.firstOrNull { it.index == index } ?: MATERIAL3
-    }
-}
-
-enum class ThemeColor(val key: String, val label: String) {
-    GREEN("green", "默认"),
-    TEAL("teal", "青色"),
-    BLUE("blue", "蓝色"),
-    INDIGO("indigo", "靛蓝色"),
-    VIOLET("violet", "紫罗兰色"),
-    PINK("pink", "粉红色"),
-    YELLOW("yellow", "黄色"),
-    ORANGE("orange", "橙色"),
-    DEEP_ORANGE("deep_orange", "深橙色"),
+enum class ThemeColor(
+    val key: String,
+    val label: String,
+    val seed: Long,
+) {
+    GREEN("green", "绿色", 0xFF4CAF50),
+    TEAL("teal", "青色", 0xFF009688),
+    BLUE("blue", "蓝色", 0xFF2196F3),
+    INDIGO("indigo", "靛蓝色", 0xFF3F51B5),
+    VIOLET("violet", "紫罗兰色", 0xFF6750A4),
+    PINK("pink", "粉红色", 0xFFE91E63),
+    YELLOW("yellow", "黄色", 0xFFFFEB3B),
+    ORANGE("orange", "橙色", 0xFFFF9800),
+    DEEP_ORANGE("deep_orange", "深橙色", 0xFFFF5722),
     ;
 
     companion object {
         fun of(key: String): ThemeColor = entries.firstOrNull { it.key == key } ?: GREEN
+
+        fun seedOf(key: String): Long = of(key).seed
     }
 }
 
@@ -63,7 +57,9 @@ enum class SoftwareSource(val key: String, val label: String) {
 data class ManagerSettings(
     val themeMode: Int,
     val themeColor: ThemeColor = ThemeColor.GREEN,
-    val dynamicColor: Boolean = true,
+    val customSeed: Long = 0L,
+    val monet: Boolean = true,
+    val paletteStyle: Int = SettingsStore.PALETTE_TONAL_SPOT,
     val oledDark: Boolean = false,
     val signatureBypassLevel: Int,
     val hookCore: HookCore,
@@ -72,7 +68,6 @@ data class ManagerSettings(
     val fileProvider: Boolean = false,
     val bottomBarStyle: Int = SettingsStore.BOTTOM_BAR_STANDARD,
     val liquidGlassLevel: LiquidGlassLevel = LiquidGlassLevel.ENHANCED,
-    val uiStyle: UiStyle = UiStyle.MATERIAL3,
     val exportTreeUri: String = "",
     val exportTreeLabel: String = "",
     val patchHistoryLimit: Int = SettingsStore.HISTORY_LIMIT_DEFAULT,
@@ -102,10 +97,17 @@ class SettingsStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    init {
+        prefs.edit().remove("dynamic_color").remove("ui_style").apply()
+    }
+
     fun load(): ManagerSettings = ManagerSettings(
-        themeMode = prefs.getInt(KEY_THEME, THEME_SYSTEM),
+        themeMode = prefs.getInt(KEY_THEME, THEME_SYSTEM).coerceIn(THEME_SYSTEM, THEME_DARK),
         themeColor = ThemeColor.of(prefs.getString(KEY_THEME_COLOR, "").orEmpty()),
-        dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true),
+        customSeed = prefs.getLong(KEY_CUSTOM_SEED, 0L),
+        monet = prefs.getBoolean(KEY_MONET, true),
+        paletteStyle = prefs.getInt(KEY_PALETTE_STYLE, PALETTE_TONAL_SPOT)
+            .takeIf { style -> PALETTE_OPTIONS.any { it.first == style } } ?: PALETTE_TONAL_SPOT,
         oledDark = prefs.getBoolean(KEY_OLED_DARK, false),
         signatureBypassLevel = prefs.getInt(KEY_BYPASS_LEVEL, 3),
         hookCore = HookCore.entries.firstOrNull { it.index == prefs.getInt(KEY_HOOK_CORE, 0) }
@@ -113,11 +115,11 @@ class SettingsStore(context: Context) {
         showSystemApps = prefs.getBoolean(KEY_SHOW_SYSTEM, false),
         injectSignature = prefs.getBoolean(KEY_INJECT_SIGNATURE, true),
         fileProvider = prefs.getBoolean(KEY_FILE_PROVIDER, false),
-        bottomBarStyle = prefs.getInt(KEY_BOTTOM_BAR, SettingsStore.BOTTOM_BAR_STANDARD),
+        bottomBarStyle = prefs.getInt(KEY_BOTTOM_BAR, SettingsStore.BOTTOM_BAR_STANDARD)
+            .coerceIn(SettingsStore.BOTTOM_BAR_STANDARD, SettingsStore.BOTTOM_BAR_LIQUID),
         liquidGlassLevel = LiquidGlassLevel.of(
             prefs.getInt(KEY_LIQUID_GLASS, SettingsStore.LIQUID_GLASS_ENHANCED),
         ),
-        uiStyle = UiStyle.of(prefs.getInt(KEY_UI_STYLE, UiStyle.MATERIAL3.index)),
         exportTreeUri = prefs.getString(KEY_EXPORT_TREE, "").orEmpty(),
         exportTreeLabel = prefs.getString(KEY_EXPORT_LABEL, "").orEmpty(),
         patchHistoryLimit = prefs.getInt(KEY_HISTORY_LIMIT, HISTORY_LIMIT_DEFAULT)
@@ -156,8 +158,12 @@ class SettingsStore(context: Context) {
     fun setThemeColor(color: ThemeColor) =
         prefs.edit().putString(KEY_THEME_COLOR, color.key).apply()
 
-    fun setDynamicColor(enabled: Boolean) =
-        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
+    fun setCustomSeed(seed: Long) =
+        prefs.edit().putLong(KEY_CUSTOM_SEED, seed and 0xFFFFFFFFL).apply()
+
+    fun setMonet(enabled: Boolean) = prefs.edit().putBoolean(KEY_MONET, enabled).apply()
+
+    fun setPaletteStyle(style: Int) = prefs.edit().putInt(KEY_PALETTE_STYLE, style).apply()
 
     fun setOledDark(enabled: Boolean) =
         prefs.edit().putBoolean(KEY_OLED_DARK, enabled).apply()
@@ -180,9 +186,6 @@ class SettingsStore(context: Context) {
 
     fun setLiquidGlassLevel(level: LiquidGlassLevel) =
         prefs.edit().putInt(KEY_LIQUID_GLASS, level.index).apply()
-
-    fun setUiStyle(style: UiStyle) =
-        prefs.edit().putInt(KEY_UI_STYLE, style.index).apply()
 
     fun setExportTree(uri: String, label: String) =
         prefs.edit().putString(KEY_EXPORT_TREE, uri).putString(KEY_EXPORT_LABEL, label).apply()
@@ -320,7 +323,9 @@ class SettingsStore(context: Context) {
 
         private const val KEY_THEME = "theme_mode"
         private const val KEY_THEME_COLOR = "theme_color"
-        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        private const val KEY_CUSTOM_SEED = "theme_custom_seed"
+        private const val KEY_MONET = "theme_monet"
+        private const val KEY_PALETTE_STYLE = "theme_palette_style"
         private const val KEY_OLED_DARK = "oled_dark"
         private const val KEY_BYPASS_LEVEL = "bypass_level"
         private const val KEY_HOOK_CORE = "hook_core"
@@ -329,7 +334,6 @@ class SettingsStore(context: Context) {
         private const val KEY_FILE_PROVIDER = "file_provider"
         private const val KEY_BOTTOM_BAR = "bottom_bar_style"
         private const val KEY_LIQUID_GLASS = "liquid_glass_level"
-        private const val KEY_UI_STYLE = "ui_style"
         private const val KEY_EXPORT_TREE = "export_tree_uri"
         private const val KEY_EXPORT_LABEL = "export_tree_label"
         private const val KEY_HISTORY_LIMIT = "patch_history_limit"
@@ -361,5 +365,30 @@ class SettingsStore(context: Context) {
         const val LIQUID_GLASS_STANDARD = 0
         const val LIQUID_GLASS_ENHANCED = 1
         const val LIQUID_GLASS_HIGH_TRANSPARENCY = 2
+
+        const val PALETTE_TONAL_SPOT = 0
+        const val PALETTE_VIBRANT = 1
+        const val PALETTE_EXPRESSIVE = 2
+        const val PALETTE_NEUTRAL = 3
+        const val PALETTE_FIDELITY = 4
+        const val PALETTE_RAINBOW = 5
+        const val PALETTE_FRUIT_SALAD = 6
+        const val PALETTE_MONOCHROME = 7
+        const val PALETTE_CONTENT = 8
+
+        val PALETTE_OPTIONS: List<Pair<Int, String>> = listOf(
+            PALETTE_TONAL_SPOT to "标准",
+            PALETTE_VIBRANT to "鲜明",
+            PALETTE_EXPRESSIVE to "表现",
+            PALETTE_NEUTRAL to "中性",
+            PALETTE_FIDELITY to "原色",
+            PALETTE_RAINBOW to "彩虹",
+            PALETTE_FRUIT_SALAD to "果趣",
+            PALETTE_MONOCHROME to "单色",
+            PALETTE_CONTENT to "内容",
+        )
+
+        fun paletteLabel(index: Int): String =
+            PALETTE_OPTIONS.firstOrNull { it.first == index }?.second ?: PALETTE_OPTIONS[0].second
     }
 }

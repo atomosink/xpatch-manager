@@ -1,5 +1,4 @@
 package io.xpatch.ui.screens
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -11,18 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,35 +27,37 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import io.xpatch.data.HookCore
 import io.xpatch.data.PatchRecord
 import io.xpatch.data.SettingsStore
 import io.xpatch.data.SignatureStore
 import io.xpatch.data.XpUser
-import io.xpatch.patch.BypassTier
 import io.xpatch.patch.PatchOptions
 import io.xpatch.ui.components.AppIcon
 import io.xpatch.ui.components.DialogAction
 import io.xpatch.ui.components.SettingGroup
 import io.xpatch.ui.components.UserTargetDialog
 import io.xpatch.ui.components.XPatchDialog
-import io.xpatch.ui.components.appTextFieldColors
 import io.xpatch.ui.components.userTargetText
 import io.xpatch.ui.format.formatDateTime
 import io.xpatch.ui.format.readableSize
-import io.xpatch.ui.theme.LocalMiuix
-import io.xpatch.ui.theme.MiuixButtonSurface
-import io.xpatch.ui.theme.ShapeTokens
+import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.Text
 import io.xpatch.ui.theme.xpShape
 import java.io.File
-import kotlinx.coroutines.delay
+import io.xpatch.ui.theme.Space
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 internal const val NO_SIGN_ID = "__no_sign__"
 
 private val NO_SIGN_PROFILE = SignatureStore.Profile(id = NO_SIGN_ID, name = "不签名", kind = SignatureStore.Kind.BUILTIN)
@@ -192,11 +185,6 @@ internal fun ConfigScreen(
     val bypassKey = bypassModeKey(sigMode, bypass)
     val bypassMode = BYPASS_MODES.firstOrNull { it.key == bypassKey }
     val bypassTitle = bypassMode?.name ?: "自定义"
-    val forceOverwriteNote = when {
-        forceOverwrite && !forceOverwriteReady -> forceOverwriteBlockReason
-        forceOverwrite -> "已启用：签名固定为 XPatch，安装时先保留数据卸载旧包"
-        else -> "用于覆盖安装其他工具签名的应用；关闭时按所选签名正常安装"
-    }
     val installedName = when (target) {
         is PatchTarget.Installed -> target.app.versionName
         is PatchTarget.FromFile -> target.versionName
@@ -221,33 +209,13 @@ internal fun ConfigScreen(
         is PatchTarget.FromFile -> target.icon
     }
 
-    val sourcePath = when (target) {
-        is PatchTarget.Installed -> target.app.apkPath
-        is PatchTarget.FromFile -> target.file.absolutePath
-    }
     val sourceSize = when (target) {
         is PatchTarget.Installed -> runCatching { File(target.app.apkPath).length() }.getOrDefault(0L)
         is PatchTarget.FromFile -> runCatching { target.file.length() }.getOrDefault(0L)
     }
-    var estimatedSize by remember { mutableStateOf(0L) }
-    var estimating by remember { mutableStateOf(false) }
-    var estimateDots by remember { mutableStateOf(0) }
     val context = LocalContext.current
-    LaunchedEffect(sourcePath, sourceSize, fileProvider, injectObfuscate, injectKeepCrashPermission) {
-        estimating = sourceSize > 0L && !busy
-        estimateDots = 0
-        estimatedSize = 0L
-        if (estimating) {
-            delay(2000)
-            estimatedSize = estimateApkSize(context, sourceSize)
-        }
-        estimating = false
-    }
-    LaunchedEffect(estimating) {
-        while (estimating) {
-            delay(400)
-            estimateDots = (estimateDots + 1) % 4
-        }
+    val estimatedSize = remember(context, sourceSize) {
+        estimateApkSize(context, sourceSize)
     }
     val selectedProfile = when {
         injectSignature -> signatures.firstOrNull { it.id == defaultSignatureId }
@@ -318,7 +286,7 @@ internal fun ConfigScreen(
                 SettingGroup("过签方案") {
                     ChoiceRow(bypassTitle) { showBypassDialog = true }
                     if (bypassMode == null) {
-                        NoteText("预设档位见「过签方案」列表，重新选择任意档位会把它改回预设组合。")
+                        NoteText("预设档位见「过签方案」列表，重新选择任意档位会把它改回预设组合。", inset = 16.dp)
                     }
                 }
             }
@@ -357,7 +325,7 @@ internal fun ConfigScreen(
                             value = versionCode,
                             onValueChange = { versionCode = it.filter { ch -> ch.isDigit() } },
                         )
-                        NoteText("留空则沿用当前应用的真实版本信息")
+                        NoteText("留空则沿用当前应用的真实版本信息", inset = 16.dp)
                     }
                 }
                 item {
@@ -392,7 +360,6 @@ internal fun ConfigScreen(
                                 },
                             )
                         }
-                        NoteText("混淆会把注入条目改名为随机资产路径，并默认跳过崩溃通知权限声明；模块崩溃时管理器只能看到日志")
                         SwitchLine(
                             title = "强行覆盖安装",
                             subtitle = "签名不一致时保留数据卸载再安装，需要 Shizuku；开启后固定使用 XPatch 签名",
@@ -408,44 +375,46 @@ internal fun ConfigScreen(
                                 }
                             },
                         )
-                        NoteText(forceOverwriteNote)
+                        if (forceOverwrite && !forceOverwriteReady) {
+                            NoteText(forceOverwriteBlockReason, inset = 16.dp)
+                        }
                     }
                 }
             }
-            item { NoteText("点「返回」会保留打包结果，不必重新打包") }
         }
         if (reusable != null) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .clip(xpShape(16.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         "已打包过相同配置",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
                     )
+                    Spacer(Modifier.height(Space.xxs))
                     Text(
                         formatDateTime(reusable.time) + " · " + readableSize(reusable.apkSize) + " · " + reusable.optionSummary,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TextButton(onClick = { onReuse(reusable) }) {
-                    Text("直接复用")
-                }
+                MiuixTextButton(
+                    text = "直接复用",
+                    onClick = { onReuse(reusable) },
+                )
             }
         }
-        if (estimating) {
-            NoteText("预计安装包大小：计算中" + ".".repeat(estimateDots))
-        } else if (estimatedSize > 0L) {
+        if (estimatedSize > 0L) {
             NoteText("预计安装包大小：" + readableSize(estimatedSize) + "+")
         }
         StartButton(busy) {
@@ -492,12 +461,12 @@ internal fun ConfigScreen(
             ),
         ) {
             Column {
-                Text(reason, style = MaterialTheme.typography.bodySmall)
+                Text(reason, style = MiuixTheme.textStyles.footnote1)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "该功能依赖 Shizuku 完成保留数据的卸载与重装，请先安装并授权 Shizuku 后再开启",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
@@ -522,19 +491,19 @@ internal fun ConfigScreen(
             Column {
                 Text(
                     "检测到同配置的打包产物，可直接复用，省去重新打包的时间",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     formatDateTime(record.time) + " · " + readableSize(record.apkSize) + " · " + record.optionSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     record.apkPath,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -545,15 +514,18 @@ internal fun ConfigScreen(
 
 @Composable
 private fun AppHeaderCard(icon: android.graphics.drawable.Drawable?, name: String, packageName: String) {
-    if (LocalMiuix.current) {
+
         MiuixCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
-                .padding(top = 12.dp, bottom = 4.dp),
+                .padding(top = 12.dp, bottom = 8.dp),
         ) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(icon, size = 46)
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIcon(icon, size = 48)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     MiuixText(
@@ -563,10 +535,10 @@ private fun AppHeaderCard(icon: android.graphics.drawable.Drawable?, name: Strin
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(3.dp))
                     MiuixText(
                         "包名：$packageName",
-                        style = MiuixTheme.textStyles.footnote1,
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -574,30 +546,6 @@ private fun AppHeaderCard(icon: android.graphics.drawable.Drawable?, name: Strin
                 }
             }
         }
-        return
-    }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        shape = ShapeTokens.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(icon, size = 46)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "包名：$packageName",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -610,17 +558,15 @@ private fun SignatureRow(
     var expanded by remember { mutableStateOf(false) }
     val selectedIsNone = selectedId == NO_SIGN_ID
     val current = signatures.firstOrNull { it.id == selectedId }
-    val miuix = LocalMiuix.current
-    val primary = if (miuix) MiuixTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
     Box {
         Row(
             Modifier
                 .fillMaxWidth()
                 .clickable(enabled = enabled) { expanded = true }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = Space.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {            Column(Modifier.weight(1f)) {
-                if (miuix) {
+
                     MiuixText(
                         when {
                             selectedIsNone -> "不签名"
@@ -629,59 +575,63 @@ private fun SignatureRow(
                         },
                         style = MiuixTheme.textStyles.body1,
                         color = MiuixTheme.colorScheme.onSurface,
+                        fontWeight = if (selectedIsNone) FontWeight.Normal else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(Space.xxs))
                     MiuixText(
-                        if (selectedIsNone) "产物保持原签名" else "内置证书",
+                        when {
+                            selectedIsNone || current == null -> "产物保持原签名"
+                            current.kind == SignatureStore.Kind.BUILTIN -> "内置证书"
+                            else -> "自定义证书"
+                        },
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
-                } else {
-                    Text(
-                        when {
-                            selectedIsNone -> "不签名"
-                            current != null -> "使用「${current.name}」重新签名"
-                            else -> "不签名"
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        if (selectedIsNone) "产物保持原签名" else "内置证书",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+
             }
             Spacer(Modifier.width(8.dp))
             Box {
                 Text(
                     "更改",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = primary,
-                    modifier = Modifier.clickable { expanded = true },
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .clip(xpShape(16.dp))
+                        .background(MiuixTheme.colorScheme.primaryContainer)
+                        .clickable { expanded = true }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
-                DropdownMenu(
-                    expanded = expanded,
+                val options = remember(signatures) {
+                    listOf("不签名") + signatures.map { it.name }
+                }
+                WindowListPopup(
+                    show = expanded,
                     onDismissRequest = { expanded = false },
-                    modifier = Modifier.align(Alignment.TopEnd),
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("不签名") },
-                        onClick = {
-                            expanded = false
-                            onSelect(NO_SIGN_PROFILE)
-                        },
-                    )
-                    signatures.forEach { profile ->
-                        DropdownMenuItem(
-                            text = { Text(profile.name) },
-                            onClick = {
-                                expanded = false
-                                onSelect(profile)
-                            },
-                        )
+                    ListPopupColumn {
+                        options.forEachIndexed { index, label ->
+                            DropdownImpl(
+                                text = label,
+                                optionSize = options.size,
+                                isSelected = if (index == 0) {
+                                    selectedIsNone
+                                } else {
+                                    signatures.getOrNull(index - 1)?.id == selectedId
+                                },
+                                index = index,
+                                onSelectedIndexChange = {
+                                    expanded = false
+                                    if (index == 0) {
+                                        onSelect(NO_SIGN_PROFILE)
+                                    } else {
+                                        signatures.getOrNull(index - 1)?.let(onSelect)
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -699,19 +649,21 @@ private fun SwitchLine(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = Space.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
             if (subtitle != null) {
+                Spacer(Modifier.height(Space.xxs))
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
+        Spacer(Modifier.width(12.dp))
         io.xpatch.ui.components.JellySwitch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -723,47 +675,27 @@ private fun VersionRow(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    val miuix = LocalMiuix.current
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp, vertical = Space.m),
     ) {
-        if (miuix) {
-            MiuixText(
-                title,
-                style = MiuixTheme.textStyles.body1,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.width(76.dp),
-            )
-            MiuixTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = placeholder,
-                useLabelAsPlaceholder = true,
-            )
-        } else {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.width(76.dp),
-            )
-            androidx.compose.material3.TextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
-                shape = ShapeTokens.input,
-                colors = appTextFieldColors(),
-            )
-        }
+        MiuixText(
+            title,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(Space.xxs))
+        MiuixTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = placeholder,
+            useLabelAsPlaceholder = true,
+        )
     }
 }
-
 
 @Composable
 private fun MoreHeader(expanded: Boolean, onClick: () -> Unit) {
@@ -771,19 +703,20 @@ private fun MoreHeader(expanded: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 28.dp, end = 28.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             "更多",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
         Text(
             if (expanded) "收起" else "展开",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
 }
@@ -794,24 +727,31 @@ private fun ChoiceRow(value: String, subtitle: String = "", onClick: () -> Unit)
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = Space.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(value, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                value,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (subtitle.isNotBlank()) {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
-        Text(
-            "›",
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        MiuixIcon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -837,26 +777,28 @@ private fun <T> ChoiceDialog(
                     Modifier
                         .fillMaxWidth()
                         .clickable { onSelect(value); onDismiss() }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             name,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MiuixTheme.textStyles.body2,
                             fontWeight = if (value == selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (value == selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
                         )
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             desc,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                     if (value == selected) {
                         Text(
                             "✓",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = MiuixTheme.textStyles.headline2,
+                            color = MiuixTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -866,63 +808,52 @@ private fun <T> ChoiceDialog(
 }
 
 @Composable
-private fun NoteText(text: String) {
-    if (LocalMiuix.current) {
+private fun NoteText(text: String, inset: Dp = 28.dp) {
+
         MiuixText(
             text,
             style = MiuixTheme.textStyles.footnote1,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 2.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = inset, end = inset, top = Space.xxs, bottom = 8.dp),
         )
-    } else {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-        )
-    }
+
 }
 
 @Composable
 private fun StartButton(busy: Boolean, onClick: () -> Unit) {
-    if (LocalMiuix.current) {
-        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-        val container = if (dark) MiuixTheme.colorScheme.surfaceContainerHigh else MiuixButtonSurface
-        val content = MiuixTheme.colorScheme.onSurface
+
+        val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+        val container = if (dark) {
+            MiuixTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MiuixTheme.colorScheme.primary
+        }
+        val content = if (dark) {
+            MiuixTheme.colorScheme.onSurface
+        } else {
+            MiuixTheme.colorScheme.onPrimary
+        }
         MiuixButton(
             onClick = onClick,
             enabled = !busy,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
                 .height(52.dp),
             cornerRadius = 16.dp,
             colors = ButtonDefaults.buttonColors(
                 color = container,
                 contentColor = content,
                 disabledColor = container,
-                disabledContentColor = content.copy(alpha = 0.32f),
+                disabledContentColor = content.copy(alpha = 0.55f),
             ),
         ) {
             MiuixText(
-                if (busy) "正在打包…" else "开始 Patch",
+                "打包",
                 style = MiuixTheme.textStyles.button,
             )
         }
         return
-    }
-    androidx.compose.material3.Button(
-        onClick = onClick,
-        enabled = !busy,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp)
-            .height(52.dp),
-        shape = CircleShape,
-    ) {
-        Text(if (busy) "正在打包…" else "开始 Patch", style = MaterialTheme.typography.titleMedium)
-    }
 }
 
 private fun estimateApkSize(
@@ -952,4 +883,3 @@ private fun injectedAssetBytes(context: android.content.Context): Long {
         runCatching { context.assets.open(name).use { it.available().toLong() } }.getOrDefault(0L)
     }
 }
-

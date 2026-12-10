@@ -1,5 +1,4 @@
 package com.kyant.backdrop.catalog.components
-
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
@@ -52,14 +51,13 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import io.xpatch.ui.theme.GlassHighlight
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.xpatch.ui.theme.GlassShade
 import io.xpatch.data.LiquidGlassLevel
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.launch
-
 @Composable
 private fun liquidBlurRadius(level: LiquidGlassLevel, lowPower: Boolean): Dp {
     if (lowPower) return 0.dp
@@ -86,7 +84,7 @@ fun LiquidBottomTabs(
     val isLightTheme = !isSystemInDarkTheme()
     val resolvedAccent =
         if (accentColor.isUnspecified) {
-            MaterialTheme.colorScheme.primary
+            MiuixTheme.colorScheme.primary
         } else {
             accentColor
         }
@@ -94,7 +92,7 @@ fun LiquidBottomTabs(
     val isTransparent = blurRadius <= 0.dp
     val baseContainer =
         if (containerColor.isUnspecified) {
-            MaterialTheme.colorScheme.surface
+            MiuixTheme.colorScheme.surface
         } else {
             containerColor
         }
@@ -140,7 +138,7 @@ fun LiquidBottomTabs(
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = 78f / 56f,
+                pressedScale = 0.97f,
                 reducedMotion = lowPower,
                 onDragStarted = {
                     dragStartIndex = value.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
@@ -213,12 +211,6 @@ fun LiquidBottomTabs(
                             lens(24f.dp.toPx(), 24f.dp.toPx())
                         }
                     },
-                    layerBlock = {
-                        val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
-                        scaleX = scale
-                        scaleY = scale
-                    },
                     onDrawSurface = { drawRect(resolvedContainer) }
                 )
                 .then(interactiveHighlight.modifier)
@@ -231,7 +223,7 @@ fun LiquidBottomTabs(
 
         CompositionLocalProvider(
             LocalLiquidBottomTabScale provides {
-                lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
+                lerp(1f, 0.97f, dampedDragAnimation.pressProgress)
             }
         ) {
             Row(
@@ -255,7 +247,7 @@ fun LiquidBottomTabs(
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
-                            Highlight.Default.copy(alpha = progress)
+                            Highlight.Default.copy(alpha = progress * 0.35f)
                         },
                         onDrawSurface = { drawRect(resolvedContainer) }
                     )
@@ -287,24 +279,23 @@ fun LiquidBottomTabs(
                             val progress = dampedDragAnimation.pressProgress
                             lens(
                                 10f.dp.toPx() * progress,
-                                14f.dp.toPx() * progress,
-                                chromaticAberration = true
+                                14f.dp.toPx() * progress
                             )
                         }
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress
-                        Highlight.Default.copy(alpha = 0.35f + progress)
+                        Highlight.Default.copy(alpha = 0.25f + progress * 0.25f)
                     },
                     shadow = {
                         val progress = dampedDragAnimation.pressProgress
-                        Shadow(alpha = 0.08f + progress)
+                        Shadow(alpha = 0.08f + progress * 0.12f)
                     },
                     innerShadow = {
                         val progress = dampedDragAnimation.pressProgress
                         InnerShadow(
                             radius = 8f.dp * progress,
-                            alpha = progress
+                            alpha = progress * 0.3f
                         )
                     },
                     layerBlock = {

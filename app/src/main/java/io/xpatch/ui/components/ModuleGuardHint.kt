@@ -1,5 +1,4 @@
 package io.xpatch.ui.components
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,9 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +24,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.xpatch.data.ModuleGuardStore
 import io.xpatch.ui.theme.xpShape
-
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 @Composable
 internal fun ModuleGuardHintBanner(
     events: List<ModuleGuardStore.Event>,
@@ -39,8 +37,8 @@ internal fun ModuleGuardHintBanner(
     if (events.isEmpty()) return
     val first = events.first()
     val shape = xpShape(16.dp)
-    val primary = MaterialTheme.colorScheme.primary
-    val container = MaterialTheme.colorScheme.primaryContainer
+    val primary = MiuixTheme.colorScheme.primary
+    val container = MiuixTheme.colorScheme.primaryContainer
     val title = if (events.size == 1) {
         "「${first.appLabel}」因模块「${first.moduleLabel}」频繁闪退"
     } else {
@@ -59,8 +57,8 @@ internal fun ModuleGuardHintBanner(
             .padding(horizontal = 12.dp)
             .padding(bottom = 10.dp)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape)
+            .background(MiuixTheme.colorScheme.surface)
+            .border(BorderStroke(1.dp, MiuixTheme.colorScheme.dividerLine), shape)
             .clickable { onView(first) }
             .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -83,15 +81,15 @@ internal fun ModuleGuardHintBanner(
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -106,7 +104,7 @@ internal fun ModuleGuardHintBanner(
         ) {
             Text(
                 text = "查看",
-                style = MaterialTheme.typography.labelMedium,
+                style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.SemiBold,
                 color = primary,
             )
@@ -120,8 +118,8 @@ internal fun ModuleGuardHintBanner(
         ) {
             Text(
                 text = "忽略全部",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }

@@ -1,9 +1,7 @@
 package io.xpatch.data
-
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-
 class ConfigBackup(private val context: Context) {
 
     private val scopeStore = ScopeStore(context)
@@ -15,7 +13,11 @@ class ConfigBackup(private val context: Context) {
         val settings = settingsStore.load()
         return JSONObject().apply {
             put("themeMode", settings.themeMode)
-            put("uiStyle", settings.uiStyle.index)
+            put("themeColor", settings.themeColor.key)
+            put("customSeed", settings.customSeed)
+            put("monet", settings.monet)
+            put("paletteStyle", settings.paletteStyle)
+            put("oledDark", settings.oledDark)
             put("bottomBarStyle", settings.bottomBarStyle)
             put("liquidGlassLevel", settings.liquidGlassLevel.index)
             put("showSystemApps", settings.showSystemApps)
@@ -47,8 +49,26 @@ class ConfigBackup(private val context: Context) {
             settingsStore.setThemeMode(json.optInt("themeMode", SettingsStore.THEME_SYSTEM))
             applied++
         }
-        if (json.has("uiStyle")) {
-            settingsStore.setUiStyle(UiStyle.of(json.optInt("uiStyle", UiStyle.MATERIAL3.index)))
+        if (json.has("themeColor")) {
+            settingsStore.setThemeColor(ThemeColor.of(json.optString("themeColor", "")))
+            applied++
+        }
+        if (json.has("customSeed")) {
+            settingsStore.setCustomSeed(json.optLong("customSeed", 0L))
+            applied++
+        }
+        if (json.has("monet")) {
+            settingsStore.setMonet(json.optBoolean("monet", true))
+            applied++
+        }
+        if (json.has("paletteStyle")) {
+            settingsStore.setPaletteStyle(
+                json.optInt("paletteStyle", SettingsStore.PALETTE_TONAL_SPOT),
+            )
+            applied++
+        }
+        if (json.has("oledDark")) {
+            settingsStore.setOledDark(json.optBoolean("oledDark", false))
             applied++
         }
         if (json.has("bottomBarStyle")) {

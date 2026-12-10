@@ -77,27 +77,21 @@ dependencies {
     implementation("androidx.compose.foundation:foundation:1.12.1")
     implementation("androidx.compose.runtime:runtime:1.12.1")
     implementation("androidx.compose.animation:animation:1.12.1")
-    implementation("androidx.compose.material3:material3:1.5.0-beta02")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.graphics:graphics-shapes:1.0.1")
     implementation("com.android.tools.build:apksig:8.7.2")
     implementation("io.github.kyant0:backdrop:2.0.1")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
-    implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc05") {
-        exclude(group = "org.jetbrains.compose.material3", module = "material3-window-size-class")
-    }
-    implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc05") {
-        exclude(group = "org.jetbrains.compose.material3", module = "material3-window-size-class")
-    }
+    implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc05")
+    implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc05")
     testImplementation("junit:junit:4.13.2")
 }
 
 configurations.all {
-    resolutionStrategy {
-        force("androidx.compose.material3:material3:1.5.0-beta02")
-        force("androidx.compose.material3:material3-window-size-class:1.5.0-beta02")
-    }
+    exclude(group = "androidx.compose.material3", module = "material3")
+    exclude(group = "androidx.compose.material3", module = "material3-window-size-class")
+    exclude(group = "org.jetbrains.compose.material3", module = "material3-window-size-class")
 }
 
 

@@ -33,16 +33,16 @@ internal object AcknowledgementsData {
         ),
         AcknowledgementEntry(
             "FPA（fun.fpa）",
-            "GPL-3.0 · 注入流程与模块加载的方案参考（内置签名已获授权）",
+            "GPL-3.0 · 注入流程与模块加载的方案参考",
         ),
         AcknowledgementEntry(
             "LSPatch",
-            "GPL-3.0 · 免 Root 补丁方案设计（仅参考思路，打包流程不识别其格式）",
+            "GPL-3.0 · 免 Root 补丁方案设计",
             "https://github.com/LSPosed/LSPatch",
         ),
         AcknowledgementEntry(
             "NPatch",
-            "GPL-3.0 · 补丁加载器设计（仅参考思路，内置签名与格式识别已移除）",
+            "GPL-3.0 · 补丁加载器设计",
             "https://github.com/7723mod/NPatch",
         ),
         AcknowledgementEntry(

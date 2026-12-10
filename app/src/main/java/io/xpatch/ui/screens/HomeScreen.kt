@@ -1,25 +1,14 @@
 package io.xpatch.ui.screens
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.xpatch.data.ModuleGuardStore
 import io.xpatch.data.RestartCenter
@@ -46,15 +34,15 @@ import io.xpatch.ui.components.ModuleGuardHintBanner
 import io.xpatch.ui.components.PullRefreshBox
 import io.xpatch.ui.components.RestartHintBanner
 import io.xpatch.ui.components.RestartListRows
-import io.xpatch.ui.components.RowDivider
 import io.xpatch.ui.components.SettingItem
 import io.xpatch.ui.components.UserTabs
 import io.xpatch.ui.components.XPatchDialog
-import io.xpatch.ui.theme.LocalMiuix
+import io.xpatch.ui.theme.HitArea
+import io.xpatch.ui.theme.xpShape
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
-import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 @Composable
 internal fun HomeScreen(
     apps: List<AppInfo>,
@@ -70,7 +58,6 @@ internal fun HomeScreen(
     onInstallHidden: (AppInfo) -> Unit = {},
     moduleCountOf: (String) -> Int = { _ -> 0 },
 ) {
-    val miuix = LocalMiuix.current
     val context = LocalContext.current
     val pendingRestarts by RestartCenter.pending.collectAsState()
     val bannerHidden by RestartCenter.bannerHidden.collectAsState()
@@ -86,7 +73,10 @@ internal fun HomeScreen(
         ) {
             LazyColumn(
                 state = io.xpatch.ui.util.rememberPageScrollState(),
-                contentPadding = PaddingValues(bottom = io.xpatch.ui.util.rememberListBottomPadding(true)),
+                contentPadding = PaddingValues(
+                    top = 8.dp,
+                    bottom = io.xpatch.ui.util.rememberListBottomPadding(true),
+                ),
             ) {
                 if (pendingRestarts.isNotEmpty() && !bannerHidden) {
                     item {
@@ -115,7 +105,7 @@ internal fun HomeScreen(
                 }
                 if (apps.isEmpty() && hidden.isEmpty()) {
                     item {
-                        EmptyState("还没有已打包的应用") {
+                        EmptyState("没有已打包的应用") {
                             HomeAddButton(onAdd)
                         }
                     }
@@ -126,51 +116,33 @@ internal fun HomeScreen(
                                 users = users,
                                 selected = viewUser,
                                 onSelect = onViewUserChange,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }
                     item {
                         GroupHeader("已打包 ${apps.size} 个应用 · ${UserDirectory.labelOf(viewUser)}")
                     }
-                    if (apps.isNotEmpty() && miuix) {
+                    if (apps.isNotEmpty()) {
                         item {
                             MiuixCard(
-                                modifier = Modifier
-                                    .padding(horizontal = 12.dp)
-                                    .padding(bottom = 12.dp),
+                                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                             ) {
-                                apps.forEachIndexed { index, app ->
+                                apps.forEach { app ->
                                     AppEntry(app, moduleCountOf(app.packageName), onOpen)
-                                    if (index != apps.lastIndex) MiuixDivider()
                                 }
                             }
-                        }
-                    } else if (apps.isNotEmpty()) {
-                        items(apps, key = { it.packageName }) { app ->
-                            AppEntry(app, moduleCountOf(app.packageName), onOpen)
-                            RowDivider()
                         }
                     }
                     if (hidden.isNotEmpty()) {
                         item { GroupHeader("未在此用户安装 ${hidden.size} 个") }
-                        if (miuix) {
-                            item {
-                                MiuixCard(
-                                    modifier = Modifier
-                                        .padding(horizontal = 12.dp)
-                                        .padding(bottom = 12.dp),
-                                ) {
-                                    hidden.forEachIndexed { index, app ->
-                                        HiddenAppEntry(app, onInstallHidden)
-                                        if (index != hidden.lastIndex) MiuixDivider()
-                                    }
+                        item {
+                            MiuixCard(
+                                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            ) {
+                                hidden.forEach { app ->
+                                    HiddenAppEntry(app, onInstallHidden)
                                 }
-                            }
-                        } else {
-                            items(hidden, key = { "hidden:" + it.packageName }) { app ->
-                                HiddenAppEntry(app, onInstallHidden)
-                                RowDivider()
                             }
                         }
                     }
@@ -200,19 +172,9 @@ internal fun HomeScreen(
 
 @Composable
 private fun HomeAddButton(onClick: () -> Unit) {
-    if (LocalMiuix.current) {
-        top.yukonga.miuix.kmp.basic.Button(
-            onClick = onClick,
-            modifier = Modifier.height(44.dp),
-        ) {
-            Text("添加应用")
-        }
-        return
-    }
-    androidx.compose.material3.Button(
+    MiuixButton(
         onClick = onClick,
-        modifier = Modifier.height(44.dp),
-        shape = io.xpatch.ui.theme.xpShape(16.dp),
+        modifier = Modifier.height(HitArea.minimum),
     ) {
         Text("添加应用")
     }
@@ -225,17 +187,19 @@ private fun HiddenAppEntry(app: AppInfo, onInstall: (AppInfo) -> Unit) {
         title = app.label,
         subtitle = app.packageName,
         trailing = {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                tonalElevation = 0.dp,
-                onClick = { onInstall(app) },
+            Box(
+                modifier = Modifier
+                    .heightIn(min = HitArea.minimum)
+                    .clip(xpShape(16.dp))
+                    .background(MiuixTheme.colorScheme.primaryContainer)
+                    .clickable { onInstall(app) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "安装",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    style = MiuixTheme.textStyles.button,
+                    color = MiuixTheme.colorScheme.onPrimaryContainer,
                 )
             }
         },
@@ -276,9 +240,9 @@ private fun AppEntry(app: AppInfo, moduleCount: Int, onOpen: (AppInfo) -> Unit) 
         trailing = {
             Text(
                 "${moduleCount} 个模块",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (LocalMiuix.current) MiuixTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.primary,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
             )
         },
     )

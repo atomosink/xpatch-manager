@@ -1,33 +1,44 @@
 package io.xpatch.ui.theme
-
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import io.xpatch.data.SettingsStore
 import io.xpatch.data.ThemeColor
-import io.xpatch.data.UiStyle
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeColorSpec
+import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+internal val LocalXpDark = staticCompositionLocalOf { false }
 
-val LocalMiuix = staticCompositionLocalOf { false }
+internal fun paletteStyleOf(index: Int): ThemePaletteStyle = when (index) {
+    SettingsStore.PALETTE_VIBRANT -> ThemePaletteStyle.Vibrant
+    SettingsStore.PALETTE_EXPRESSIVE -> ThemePaletteStyle.Expressive
+    SettingsStore.PALETTE_NEUTRAL -> ThemePaletteStyle.Neutral
+    SettingsStore.PALETTE_FIDELITY -> ThemePaletteStyle.Fidelity
+    SettingsStore.PALETTE_RAINBOW -> ThemePaletteStyle.Rainbow
+    SettingsStore.PALETTE_FRUIT_SALAD -> ThemePaletteStyle.FruitSalad
+    SettingsStore.PALETTE_MONOCHROME -> ThemePaletteStyle.Monochrome
+    SettingsStore.PALETTE_CONTENT -> ThemePaletteStyle.Content
+    else -> ThemePaletteStyle.TonalSpot
+}
 
 @Composable
 fun XPatchTheme(
     themeMode: Int = SettingsStore.THEME_SYSTEM,
-    uiStyle: UiStyle = UiStyle.MATERIAL3,
     themeColor: ThemeColor = ThemeColor.GREEN,
-    dynamicColor: Boolean = true,
+    customSeed: Long = 0L,
+    monet: Boolean = true,
+    paletteStyle: Int = SettingsStore.PALETTE_TONAL_SPOT,
     oledDark: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -37,20 +48,21 @@ fun XPatchTheme(
         else -> isSystemInDarkTheme()
     }
 
-    val miuix = uiStyle == UiStyle.MIUIX
-    val context = LocalContext.current
     val animationQuality = rememberAnimationQuality()
-    val colors = remember(context, dark, miuix, themeColor, dynamicColor, oledDark) {
-        if (miuix) {
-            if (dark) MiuixDark else MiuixLight
-        } else {
-            val scheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            } else {
-                schemeFromSeed(seedOf(themeColor), dark)
-            }
-            if (dark && oledDark) scheme.withOledDark() else scheme
-        }
+    val seed = remember(themeColor, customSeed) {
+        if (customSeed != 0L) Color(customSeed) else seedOf(themeColor)
+    }
+    val style = remember(paletteStyle) { paletteStyleOf(paletteStyle) }
+    val spec = if (Build.VERSION.SDK_INT >= 36) ThemeColorSpec.Spec2025 else ThemeColorSpec.Spec2021
+    val useMonet = monet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val controller = remember(dark, useMonet, seed, style, spec) {
+        ThemeController(
+            colorSchemeMode = if (dark) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight,
+            keyColor = if (useMonet) null else seed,
+            colorSpec = spec,
+            paletteStyle = style,
+            isDark = dark,
+        )
     }
 
     val view = LocalView.current
@@ -65,49 +77,28 @@ fun XPatchTheme(
         }
     }
 
-    CompositionLocalProvider(LocalAnimationQuality provides animationQuality) {
-        if (miuix) {
-            val miuixColors = remember(dark) {
-                if (dark) {
-                    top.yukonga.miuix.kmp.theme.darkColorScheme(
-                        background = Color(0xFF1B1B1B),
-                        surface = Color(0xFF1B1B1B),
-                        surfaceContainer = Color(0xFF242424),
-                        surfaceContainerHigh = Color(0xFF2D2D2D),
-                        surfaceContainerHighest = Color(0xFF333333),
-                        onSurfaceVariantSummary = Color(0xFF949AB2),
-                    )
-                } else {
-                    top.yukonga.miuix.kmp.theme.lightColorScheme(
-                        background = Color(0xFFF2F3F5),
-                        surface = Color(0xFFF2F3F5),
-                        surfaceVariant = Color(0xFFFFFFFF),
-                        surfaceContainer = Color(0xFFFFFFFF),
-                        surfaceContainerHigh = Color(0xFFF2F3F5),
-                        surfaceContainerHighest = Color(0xFFE8E8E8),
-                        onSurfaceVariantSummary = Color(0xFF6B7290),
-                    )
-                }
+    CompositionLocalProvider(
+        LocalAnimationQuality provides animationQuality,
+        LocalXpDark provides dark,
+    ) {
+        MiuixTheme(controller = controller) {
+            val colors = if (dark && oledDark) {
+                MiuixTheme.colorScheme.withOledDark()
+            } else {
+                MiuixTheme.colorScheme
             }
-            MiuixTheme(colors = miuixColors) {
-                CompositionLocalProvider(LocalMiuix provides true) {
-                    MaterialTheme(
-                        colorScheme = colors,
-                        typography = XpTypography,
-                        shapes = XpShapes,
-                        content = content,
-                    )
-                }
-            }
-        } else {
-            CompositionLocalProvider(LocalMiuix provides false) {
-                MaterialTheme(
-                    colorScheme = colors,
-                    typography = XpTypography,
-                    shapes = XpShapes,
-                    content = content,
-                )
+            MiuixTheme(colors = colors) {
+                content()
             }
         }
     }
 }
+
+internal fun Colors.withOledDark(): Colors = copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceVariant = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF000000),
+    surfaceContainerHigh = Color(0xFF0A0A0A),
+    surfaceContainerHighest = Color(0xFF101010),
+)

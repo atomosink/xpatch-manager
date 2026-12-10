@@ -26,7 +26,7 @@ object PagePad {
 }
 
 object RowMetrics {
-    val icon: Dp = 44.dp
+    val icon: Dp = 40.dp
     val singleLine: Dp = 56.dp
     val twoLine: Dp = 72.dp
 }
